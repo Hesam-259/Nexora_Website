@@ -12,7 +12,7 @@ This file explains the two release archives and how to build/publish them.
 
 ## Automated release (GitHub Actions)
 
-`.github/workflows/release.yml` runs manually (`workflow_dispatch`, inputs: version and prerelease flag) or on `v*` tags. It:
+`.github/workflows/release.yml` runs on pushes to `main` (version read from the `VERSION` file, existing releases are not overwritten), on `v*` tags, or manually (`workflow_dispatch`, inputs: version and prerelease flag). It:
 
 1. Builds the source archive from `git archive HEAD`.
 2. Installs production Composer dependencies and builds Vite assets.
