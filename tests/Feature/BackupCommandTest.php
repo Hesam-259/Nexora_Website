@@ -2,13 +2,10 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class BackupCommandTest extends TestCase
 {
-    use RefreshDatabase;
-
     public function test_backup_fails_when_database_is_missing_instead_of_reporting_success(): void
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => '/nonexistent/nexora-missing.sqlite']);
