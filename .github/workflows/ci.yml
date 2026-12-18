@@ -48,8 +48,16 @@ jobs:
         with:
           path: ~/.composer/cache/files
           key: composer-${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Build frontend assets for Blade @vite
+        run: |
+          npm ci
+          npm run build
       - name: Validate composer.json
         run: composer validate --strict
       - name: Composer security audit
