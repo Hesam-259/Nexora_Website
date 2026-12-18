@@ -103,10 +103,14 @@ return new class extends Migration
         Schema::table('api_tokens', fn (Blueprint $table) => $table->dropColumn('revoked_at'));
         Schema::table('product_versions', fn (Blueprint $table) => $table->dropColumn('checksum_sha256'));
         Schema::table('inventory_movements', fn (Blueprint $table) => $table->dropColumn(['stock_before', 'stock_after']));
+        // MySQL may use the newer unique index to support the user_id foreign key,
+        // so restore a dedicated index before dropping the unique constraint.
+        Schema::table('orders', fn (Blueprint $table) => $table->index('user_id'));
         Schema::table('orders', function (Blueprint $table) {
             $table->dropUnique(['user_id', 'idempotency_key']);
             $table->dropColumn(['shipping_method', 'idempotency_key']);
         });
+        Schema::table('carts', fn (Blueprint $table) => $table->index('user_id'));
         Schema::table('carts', function (Blueprint $table) {
             $table->dropUnique(['user_id']);
             $table->dropUnique(['session_id']);
@@ -115,7 +119,10 @@ return new class extends Migration
             $table->dropUnique(['license_key_hash']);
             $table->dropColumn('license_key_hash');
         });
-        Schema::table('users', fn (Blueprint $table) => $table->dropSoftDeletes());
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropSoftDeletes();
+            $table->dropColumn('anonymized_at');
+        });
         Schema::table('products', function (Blueprint $table) {
             $table->dropSoftDeletes();
             $table->dropColumn(['fulfillment_requires_shipping', 'is_returnable']);
