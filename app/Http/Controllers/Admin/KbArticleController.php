@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Models\KbArticle;
 use App\Models\KbCategory;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Model;
 
 class KbArticleController extends SimpleCrudController
 {
@@ -29,7 +30,7 @@ class KbArticleController extends SimpleCrudController
         ];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         if (empty($data['slug'])) {
             $data['slug'] = $this->uniqueSlug(KbArticle::class, $data['title'], $item?->id);

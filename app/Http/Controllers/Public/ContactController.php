@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\ContactMessage;
 use App\Models\Page;
+use App\Models\User;
 use App\Models\UserNotification;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 class ContactController extends Controller
 {
@@ -40,7 +40,7 @@ class ContactController extends Controller
         $contact = ContactMessage::create($data);
 
         // Notify staff who can manage messages.
-        \App\Models\User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent']))->get()
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent']))->get()
             ->each(fn ($u) => UserNotification::send($u->id, 'پیام تماس جدید از '.$data['name'], mb_substr($data['message'], 0, 120), route('admin.messages.show', $contact->id), 'contact'));
 
         return redirect()->route('contact')->with('success', 'پیام شما با موفقیت ارسال شد. به‌زودی پاسخ می‌دهیم.');

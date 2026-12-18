@@ -26,6 +26,7 @@ Production: **MySQL 8 / MariaDB 10.6+** with `utf8mb4` / `utf8mb4_unicode_ci`. L
 | `2026_01_01_000005_create_commerce_tables.php` | `carts`, `cart_items`, `discounts`, `orders`, `order_items`, `payments`, `invoices`, `inventory_movements`, `shipments`, `return_requests` |
 | `2026_01_01_000006_create_licensing_tables.php` | `licenses`, `license_activations`, `subscriptions` |
 | `2026_01_01_000007_create_support_tables.php` | `ticket_categories`, `tickets`, `ticket_messages`, `feedbacks`, `contact_messages`, `service_requests`, `service_request_events` |
+| `2026_12_18_000001_add_hardening_columns_and_tables.php` | Soft deletes for products/users, `fulfillment_requires_shipping`, `is_returnable`, encrypted license key column + `license_key_hash` backfill, cart unique indexes, order shipping method/idempotency, inventory movement before/after, release checksum, API token revocation, new `inventory_reservations`, `discount_reservations`, `refunds` tables |
 
 Laravel's default `password_reset_tokens` and `sessions` tables are also migrated (session driver = database).
 
@@ -91,4 +92,10 @@ Laravel's default `password_reset_tokens` and `sessions` tables are also migrate
 - Fulfilment (`OrderService::fulfill`) issues licenses for `software`, `digital`, `hybrid` and `bundle` order items, creates subscriptions for subscription price types, and sets `order_items.download_access`.
 - `licenses.license_key` is generated randomly (CSPRNG) and unique; API validation checks status, expiry, optional product and activation count.
 - Prices/totals are recalculated from DB values in `CartService::resolvePrice` and `OrderService::createFromCart`.
-- Deleting a product sets related `product_id` references null where configured; historical order items keep their `snapshot` and `name`.
+- Products and users are soft-deleted. Product deletion archives/unpublishes the product; licenses, subscriptions, payments and order items are never cascade-deleted.
+- User deletion anonymizes personal fields (`anonymized_at`) and soft-deletes the account; financial, license and support history stays linked to the original user id.
+- On-hand stock belongs to the variant when a variant is selected, otherwise to the product. Available stock = on-hand minus active `inventory_reservations`. Payment commits reservations and consumes stock; cancellation/expiry releases them.
+- Discounts use `discount_reservations`: max uses are checked under a lock on order creation, incremented in `used_count` only when the order is paid, and released when unpaid orders are cancelled.
+- `licenses.license_key` stores an encrypted value (`enc:` prefix) and `license_key_hash` stores the SHA-256 lookup hash. Legacy plaintext values remain readable and are encrypted on next save.
+- `refunds` stores confirmed refund records (amount, reference, confirmer, timestamp). Orders only become `refunded`/`partially_refunded` through `RefundService`.
+- Orders carry an optional `idempotency_key` unique per user to prevent duplicate checkout submissions.

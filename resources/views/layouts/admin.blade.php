@@ -52,6 +52,7 @@
             ],
             'سیستم' => [
                 ['admin.settings.index', 'تنظیمات سایت', 'settings', 'settings.manage'],
+                ['admin.api-tokens.index', 'کلیدهای API', 'lock', 'settings.manage'],
                 ['admin.audit.index', 'گزارش فعالیت‌ها', 'chart', 'audit.view'],
             ],
         ];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\Testimonial;
+use Illuminate\Database\Eloquent\Model;
 
 class TestimonialController extends SimpleCrudController
 {
@@ -26,7 +27,7 @@ class TestimonialController extends SimpleCrudController
         ];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         $data['sort_order'] = (int) ($data['sort_order'] ?? 0);
 

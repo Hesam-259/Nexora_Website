@@ -7,6 +7,7 @@
 
         <form method="POST" action="{{ route('checkout.store') }}" class="grid gap-6 lg:grid-cols-[1fr_360px] items-start" novalidate>
             @csrf
+            <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
             <div class="space-y-5">
                 <div class="card p-6 space-y-4">
                     <h2 class="font-extrabold text-lg">اطلاعات خریدار</h2>
@@ -30,6 +31,9 @@
                 </div>
 
                 @if($requires_shipping)
+                    @if($shipping_quote_required ?? false)
+                        <div class="alert alert-warning text-sm leading-7">هزینه ارسال برای این سفارش هنوز تعیین نشده است. لطفاً پیش از ثبت سفارش برای دریافت پیش‌فاکتور ارسال با پشتیبانی تماس بگیرید.</div>
+                    @endif
                     <div class="card p-6 space-y-4">
                         <h2 class="font-extrabold text-lg">نشانی ارسال</h2>
                         <p class="text-xs text-muted">این سفارش شامل محصول فیزیکی است و به نشانی ارسال نیاز دارد.</p>
@@ -106,6 +110,7 @@
                 <div class="space-y-2 text-sm">
                     <div class="flex justify-between"><span class="text-muted">جمع اقلام</span><span>{{ toman($subtotal) }}</span></div>
                     @if($discount_total > 0)<div class="flex justify-between text-success"><span>تخفیف ({{ $discount->code }})</span><span>− {{ toman($discount_total) }}</span></div>@endif
+                    @if($requires_shipping)<div class="flex justify-between"><span class="text-muted">هزینه ارسال</span><span>{{ ($shipping_quote_required ?? false) ? 'نیاز به استعلام' : toman($shipping_total) }}</span></div>@endif
                     <div class="flex justify-between text-base font-extrabold"><span>مبلغ نهایی</span><span class="text-primary2">{{ toman($total) }}</span></div>
                 </div>
                 <div class="alert alert-warning text-xs leading-6">

@@ -11,8 +11,8 @@ Nexora is a Persian-first (RTL) technology company website and commerce platform
 - **Licensing & downloads:** license key generation, device activation limits, machine API (`/api/v1`) with hashed bearer tokens, private release files served only through an authorised controller, subscriptions.
 - **Customer portal:** dashboard, orders, invoices, licenses and devices, downloads, subscriptions, tickets, service requests, notifications, wishlist, profile/addresses/password.
 - **Admin panel:** Persian RTL dashboard with real data, products and catalog, orders/invoices/returns/inventory, licenses/subscriptions, users/roles/permissions (RBAC), tickets/feedback/messages/service requests, pages/menus/blog/FAQ/banners/testimonials/media, settings, audit log of all admin writes.
-- **Security:** CSRF, rate limiting, RBAC + policies, ownership checks, HTML sanitizer for rich text, MIME/size validated uploads, private storage for releases, security headers, honeypot fields.
-- **Tests:** 46 feature tests (229 assertions) covering public pages, auth, RBAC, CMS, commerce, licensing API, downloads and support flows.
+- **Security:** CSRF, rate limiting, RBAC + policies, ownership checks, HTML sanitizer for rich text, MIME/size validated uploads (SVG rejected), private storage for releases and ticket attachments with authorized download routes, internal support notes hidden from customers, encrypted license keys with hash lookup, scoped API tokens, explicit trusted proxies, security headers, honeypot fields.
+- **Tests:** 69 feature tests (388 assertions) covering public pages, auth, RBAC, CMS, commerce, inventory reservations, refunds, licensing API, API token abilities, downloads, attachment privacy, backup failure handling and hardening regressions. See [AUDIT-REPORT.md](AUDIT-REPORT.md) and [CHANGELOG.md](CHANGELOG.md) for the v0.2.0-rc.1 audit changes.
 
 ## Requirements
 
@@ -46,7 +46,9 @@ Then open `http://localhost:8000`. Admin panel: `/admin`. Customer portal: `/das
 | --- | --- |
 | `php artisan migrate --seed --force` | Build database schema and editable placeholder content |
 | `php artisan nexora:admin {email} [--name=] [--password=] [--role=super_admin]` | Create or promote an administrator |
-| `php artisan nexora:backup [--keep=14]` | Backup database + storage to `storage/app/backups/*.zip` |
+| `php artisan nexora:backup [--keep=14]` | Verified backup of database + storage to `storage/app/backups/*.zip` (fails on incomplete DB backup) |
+| `php artisan nexora:expire` | Expire due subscriptions/licenses and release abandoned stock reservations |
+| `php artisan nexora:doctor` | Check production configuration for dangerous settings without printing secrets |
 | `php artisan test` | Run feature tests (SQLite in-memory) |
 | `npm run build` | Production CSS/JS assets in `public/build` |
 | `php artisan schedule:work` (local) / cron `schedule:run` (production) | Daily backup + pruning |
@@ -92,5 +94,7 @@ docs/architecture/        Architecture decision records and notes
 - [BACKUP-RESTORE.md](BACKUP-RESTORE.md) — backup and restore procedure
 - [CHANGELOG.md](CHANGELOG.md) — release notes
 - [TODO.md](TODO.md) — delivery checklist and known limits
+- [AUDIT-REPORT.md](AUDIT-REPORT.md) — v0.2.0-rc.1 audit findings and fixes
+- [RELEASE.md](RELEASE.md) — source and production ZIP release packages
 - [docs/architecture/](docs/architecture/) — CMS, commerce, licensing, payments, API, themes
 - [AGENTS.md](AGENTS.md) — conventions for developers and coding agents

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BlogPost;
 use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -32,7 +33,7 @@ class PublicSiteTest extends TestCase
         $product = Product::published()->firstOrFail();
         $this->get(route('products.show', $product))->assertOk()->assertSee($product->name);
 
-        $post = \App\Models\BlogPost::where('status', 'published')->first();
+        $post = BlogPost::where('status', 'published')->first();
         if ($post) {
             $this->get(route('blog.show', $post))->assertOk();
         }

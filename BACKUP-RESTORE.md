@@ -1,3 +1,18 @@
+# Backup and Restore — reliability notes (v0.2.0-rc.1)
+
+`php artisan nexora:backup` now refuses to report success unless a non-empty database backup is inside the archive:
+
+- Requires PHP `ZipArchive`; fails with an error if missing.
+- SQLite: fails if the configured database file is missing or empty.
+- MySQL: requires `proc_open()` and a `mysqldump` binary; the database password is passed through `MYSQL_PWD` in the process environment, not as a command-line argument.
+- Validates the dump file and re-opens the finished ZIP to confirm the database entry exists and has size > 0.
+- Cleans temporary files and deletes partial archives on failure; returns a non-zero exit code.
+- Rotates old archives only after a verified success; backups live under `storage/app/backups` (git-ignored, outside the public web root).
+
+If your shared host disables `proc_open()` or has no `mysqldump`, the command fails with a clear message. Use your hosting panel's database export and download `storage/app/public`, `storage/app/private` manually. Off-site backups remain the host/operator responsibility; no cloud provider is configured by default.
+
+---
+
 # Backup and Restore — Nexora
 
 ## What must be backed up

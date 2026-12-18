@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class PageSection extends Model
 {
@@ -19,8 +20,15 @@ class PageSection extends Model
         return $this->belongsTo(Page::class);
     }
 
-    public function getDataAttribute(): array
+    protected static function booted(): void
     {
-        return array_merge($this->settings ?? [], $this->content ?? []);
+        $forget = function (PageSection $section) {
+            Cache::forget('cms.page.home');
+            if ($section->page) {
+                Cache::forget('cms.page.'.$section->page->slug);
+            }
+        };
+        static::saved($forget);
+        static::deleted($forget);
     }
 }

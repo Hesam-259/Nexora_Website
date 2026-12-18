@@ -13,7 +13,7 @@ class Order extends Model
         'order_number', 'user_id', 'status', 'payment_status', 'subtotal', 'discount_total',
         'shipping_total', 'total', 'discount_code', 'customer_note', 'admin_note', 'billing_name',
         'billing_email', 'billing_phone', 'shipping_address', 'requires_shipping', 'placed_at',
-        'paid_at', 'completed_at',
+        'paid_at', 'completed_at', 'shipping_method', 'idempotency_key',
     ];
 
     protected function casts(): array
@@ -57,6 +57,16 @@ class Order extends Model
         return $this->hasMany(ReturnRequest::class);
     }
 
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
+    }
+
+    public function inventoryReservations(): HasMany
+    {
+        return $this->hasMany(InventoryReservation::class);
+    }
+
     public function getStatusLabelAttribute(): string
     {
         return config('nexora.order_statuses.'.$this->status, $this->status);
@@ -68,6 +78,7 @@ class Order extends Model
             'paid' => 'پرداخت‌شده',
             'pending' => 'در انتظار پرداخت',
             'refunded' => 'بازپرداخت‌شده',
+            'partially_refunded' => 'بازپرداخت جزئی',
             default => 'پرداخت‌نشده',
         };
     }

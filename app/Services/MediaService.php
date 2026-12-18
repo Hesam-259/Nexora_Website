@@ -23,20 +23,17 @@ class MediaService
         $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: '');
         $mime = (string) $file->getMimeType();
 
+        if ($ext === 'svg' || $mime === 'image/svg+xml') {
+            throw new \InvalidArgumentException('بارگذاری فایل SVG مجاز نیست.');
+        }
         if (! in_array($ext, $allowed, true)) {
             throw new \InvalidArgumentException('فرمت فایل مجاز نیست.');
         }
-        if ($kind === 'image' && ! str_starts_with($mime, 'image/') && $ext !== 'svg') {
+        if ($kind === 'image' && ! str_starts_with($mime, 'image/')) {
             throw new \InvalidArgumentException('فایل انتخاب‌شده تصویر معتبر نیست.');
         }
         if ($file->getSize() > $maxKb * 1024) {
             throw new \InvalidArgumentException('حجم فایل بیش از حد مجاز است.');
-        }
-        if ($ext === 'svg') {
-            $content = (string) file_get_contents($file->getRealPath());
-            if (preg_match('/<script|on[a-z]+\s*=|javascript:|<!entity/i', $content)) {
-                throw new \InvalidArgumentException('فایل SVG شامل کد ناامن است.');
-            }
         }
 
         $filename = Str::uuid()->toString().'.'.$ext;
@@ -65,14 +62,21 @@ class MediaService
         $ext = strtolower($file->getClientOriginalExtension() ?: '');
         $mime = (string) $file->getMimeType();
 
+        if ($ext === 'svg' || $mime === 'image/svg+xml') {
+            throw new \InvalidArgumentException('فرمت فایل پیوست مجاز نیست.');
+        }
         if (! in_array($ext, $config['attachment_mimes'], true)) {
             throw new \InvalidArgumentException('فرمت فایل پیوست مجاز نیست.');
         }
         if ($file->getSize() > $config['max_attachment_kb'] * 1024) {
             throw new \InvalidArgumentException('حجم پیوست بیش از حد مجاز است.');
         }
-        if (! str_starts_with($mime, 'image/') && ! in_array($mime, ['application/pdf', 'application/zip', 'text/plain', 'text/csv', 'application/octet-stream', 'application/x-zip-compressed'], true)) {
+        $allowedMimes = ['application/pdf', 'application/zip', 'text/plain', 'text/csv', 'application/octet-stream', 'application/x-zip-compressed'];
+        if (! str_starts_with($mime, 'image/') && ! in_array($mime, $allowedMimes, true)) {
             throw new \InvalidArgumentException('نوع فایل پیوست مجاز نیست.');
+        }
+        if (str_starts_with($mime, 'image/') && ! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+            throw new \InvalidArgumentException('نوع تصویر پیوست مجاز نیست.');
         }
 
         $filename = Str::uuid()->toString().'.'.$ext;

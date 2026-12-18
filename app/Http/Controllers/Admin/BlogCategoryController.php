@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\BlogCategory;
+use Illuminate\Database\Eloquent\Model;
 
 class BlogCategoryController extends SimpleCrudController
 {
@@ -21,7 +22,7 @@ class BlogCategoryController extends SimpleCrudController
         ];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         if (empty($data['slug'])) {
             $data['slug'] = $this->uniqueSlug(BlogCategory::class, $data['name'], $item?->id);

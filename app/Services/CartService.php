@@ -3,22 +3,22 @@
 namespace App\Services;
 
 use App\Models\Cart;
-use App\Models\CartItem;
 use App\Models\Discount;
 use App\Models\Product;
 use App\Models\ProductPlan;
 use App\Models\ProductVariant;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class CartService
 {
+    public function __construct(private InventoryService $inventory) {}
+
     public function current(): Cart
     {
         if (Auth::check()) {
-            $cart = Cart::firstOrCreate(['user_id' => Auth::id()]);
-
-            return $cart->load('items.product', 'items.plan', 'items.variant');
+            return $this->firstOrCreateCart(['user_id' => Auth::id()])->load('items.product', 'items.plan', 'items.variant');
         }
 
         $sid = session('cart_session');
@@ -27,7 +27,17 @@ class CartService
             session(['cart_session' => $sid]);
         }
 
-        return Cart::firstOrCreate(['session_id' => $sid])->load('items.product', 'items.plan', 'items.variant');
+        return $this->firstOrCreateCart(['session_id' => $sid])->load('items.product', 'items.plan', 'items.variant');
+    }
+
+    private function firstOrCreateCart(array $attributes): Cart
+    {
+        try {
+            return Cart::firstOrCreate($attributes);
+        } catch (QueryException) {
+            // Another concurrent request created the same cart (unique index).
+            return Cart::where($attributes)->firstOrFail();
+        }
     }
 
     /** Merge the guest cart into the user cart after login. */
@@ -41,15 +51,17 @@ class CartService
         if (! $guest) {
             return;
         }
-        $cart = Cart::firstOrCreate(['user_id' => $userId]);
+        $cart = $this->firstOrCreateCart(['user_id' => $userId]);
         foreach ($guest->items as $item) {
-            $existing = $cart->items()->where('product_id', $item->product_id)->where('plan_id', $item->plan_id)->where('variant_id', $item->variant_id)->first();
+            $existing = $cart->items()->where('product_id', $item->product_id)->where('plan_id', $item->plan_id)->whereNull('variant_id')->when($item->variant_id, fn ($q) => $q->orWhere('variant_id', $item->variant_id))->first();
             if ($existing) {
-                $existing->increment('quantity', $item->quantity);
+                // Same maximum as normal cart operations.
+                $existing->update(['quantity' => min(100, (int) $existing->quantity + (int) $item->quantity)]);
             } else {
                 $cart->items()->create($item->only(['product_id', 'plan_id', 'variant_id', 'quantity', 'unit_price']));
             }
         }
+        $guest->items()->delete();
         $guest->delete();
         session()->forget('cart_session');
     }
@@ -67,8 +79,16 @@ class CartService
 
         $cart = $this->current();
         $existing = $cart->items()->where('product_id', $product->id)->where('plan_id', $planId)->where('variant_id', $variantId)->first();
+        $newQuantity = $existing ? min(100, (int) $existing->quantity + $quantity) : $quantity;
+        if ($product->track_stock) {
+            $variant = $variantId ? ProductVariant::where('product_id', $product->id)->find($variantId) : null;
+            $available = $this->inventory->available($product, $variant);
+            if ($newQuantity > $available) {
+                return ['ok' => false, 'message' => 'موجودی کافی نیست. موجودی قابل خرید: '.$available];
+            }
+        }
         if ($existing) {
-            $existing->update(['quantity' => min(100, $existing->quantity + $quantity), 'unit_price' => $price]);
+            $existing->update(['quantity' => $newQuantity, 'unit_price' => $price]);
         } else {
             $cart->items()->create([
                 'product_id' => $product->id,
@@ -104,7 +124,7 @@ class CartService
         $cart = $this->current();
         $cart->items()->delete();
         $cart->delete();
-        session()->forget(['cart_session', 'discount_code']);
+        session()->forget(['cart_session', 'discount_code', 'checkout_idempotency_key']);
     }
 
     public function clearForUser(int $userId): void
@@ -138,6 +158,7 @@ class CartService
             }
             $price = $plan->price_type === 'free' ? 0 : (int) $plan->price;
         }
+        $variant = null;
         if ($variantId) {
             $variant = ProductVariant::where('product_id', $product->id)->where('is_active', true)->find($variantId);
             if (! $variant) {
@@ -148,16 +169,20 @@ class CartService
             if ($variant->price !== null) {
                 $price = (int) $variant->price;
             }
-            if ($product->track_stock && $variant->stock_quantity <= 0) {
-                $error = 'این تنوع موجود نیست.';
+        }
+        if ($product->track_stock) {
+            // A selected variant owns its stock; the parent quantity is not used for it.
+            if ($variantId) {
+                if (! $variant || $this->inventory->available($product, $variant) <= 0) {
+                    $error = 'این تنوع موجود نیست.';
+
+                    return null;
+                }
+            } elseif ($this->inventory->available($product, null) <= 0) {
+                $error = 'این محصول موجود نیست.';
 
                 return null;
             }
-        }
-        if ($product->track_stock && $product->stock_quantity !== null && $product->stock_quantity <= 0) {
-            $error = 'این محصول موجود نیست.';
-
-            return null;
         }
 
         return (int) $price;
@@ -165,7 +190,7 @@ class CartService
 
     public function applyDiscount(string $code): array
     {
-        $code = trim($code);
+        $code = strtoupper(trim($code));
         $cart = $this->current();
         $discount = Discount::where('code', $code)->first();
         if (! $discount || ! $discount->isValidFor($cart->subtotal)) {
@@ -179,6 +204,23 @@ class CartService
     public function removeDiscount(): void
     {
         session()->forget('discount_code');
+    }
+
+    /** Shipping cost and whether a manual quote is required. */
+    public function shippingFor(bool $requiresShipping): array
+    {
+        if (! $requiresShipping) {
+            return ['total' => 0, 'quote_required' => false];
+        }
+        if (config('nexora.shipping.free_shipping_enabled', false)) {
+            return ['total' => 0, 'quote_required' => false];
+        }
+        $rate = config('nexora.shipping.flat_rate');
+        if ($rate !== null && $rate >= 0) {
+            return ['total' => (int) $rate, 'quote_required' => false];
+        }
+
+        return ['total' => 0, 'quote_required' => true];
     }
 
     public function summary(): array
@@ -197,7 +239,7 @@ class CartService
             }
         }
         $requiresShipping = $cart->items->contains(fn ($item) => $item->product?->requires_shipping);
-        $shipping = 0;
+        $shipping = $this->shippingFor($requiresShipping);
 
         return [
             'cart' => $cart,
@@ -205,8 +247,9 @@ class CartService
             'subtotal' => $subtotal,
             'discount' => $discount,
             'discount_total' => $discountTotal,
-            'shipping_total' => $shipping,
-            'total' => max(0, $subtotal - $discountTotal + $shipping),
+            'shipping_total' => $shipping['total'],
+            'shipping_quote_required' => $shipping['quote_required'],
+            'total' => max(0, $subtotal - $discountTotal + $shipping['total']),
             'requires_shipping' => $requiresShipping,
             'count' => $cart->count,
         ];

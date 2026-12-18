@@ -12,6 +12,7 @@
         <div class="flex-1 min-w-48"><label class="label text-xs mb-1" for="q">جستجو</label><input id="q" name="q" value="{{ request('q') }}" placeholder="نام یا SKU" class="input input-sm"></div>
         <div><label class="label text-xs mb-1" for="status">وضعیت</label><select id="status" name="status" class="input input-sm"><option value="">همه</option>@foreach(['draft' => 'پیش‌نویس', 'published' => 'منتشرشده', 'archived' => 'بایگانی'] as $k => $v)<option value="{{ $k }}" @selected(request('status') === $k)>{{ $v }}</option>@endforeach</select></div>
         <div><label class="label text-xs mb-1" for="type">نوع</label><select id="type" name="type" class="input input-sm"><option value="">همه</option>@foreach(config('nexora.product_types') as $k => $v)<option value="{{ $k }}" @selected(request('type') === $k)>{{ $v }}</option>@endforeach</select></div>
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="trashed" value="1" class="checkbox" @checked(request('trashed'))> نمایش محصولات بایگانی‌شده</label>
         <button class="btn btn-secondary btn-sm">فیلتر</button>
         <a href="{{ route('admin.products.index') }}" class="btn btn-ghost btn-sm">پاک کردن</a>
     </form>
@@ -35,7 +36,11 @@
                                 <div class="flex items-center justify-end gap-1">
                                     <a href="{{ route('admin.products.edit', $product) }}" class="btn btn-secondary btn-xs">ویرایش</a>
                                     @if(auth()->user()->hasPermission('products.manage'))
-                                        <form method="POST" action="{{ route('admin.products.destroy', $product) }}" onsubmit="return confirm('محصول حذف شود؟ سوابق لایسنس‌ها حفظ می‌شوند اما ارتباط محصول حذف می‌شود.')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                                        @if($product->trashed())
+                                            <form method="POST" action="{{ route('admin.products.restore', $product->id) }}">@csrf<button class="btn btn-secondary btn-xs">بازگردانی</button></form>
+                                        @else
+                                            <form method="POST" action="{{ route('admin.products.destroy', $product) }}" onsubmit="return confirm('محصول بایگانی و حذف نرم شود؟ سوابق سفارش و لایسنس‌ها حفظ می‌شوند.')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                                        @endif
                                     @endif
                                 </div>
                             </td>

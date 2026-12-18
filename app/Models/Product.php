@@ -7,15 +7,19 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'category_id', 'name', 'slug', 'sku', 'type', 'tagline', 'short_description', 'description',
         'features', 'specs', 'compatibility', 'requirements', 'docs', 'price_type', 'price',
         'compare_at_price', 'billing_interval', 'is_featured', 'is_active', 'status', 'track_stock',
         'stock_quantity', 'low_stock_threshold', 'weight', 'barcode', 'warranty_months', 'video_url',
         'meta_title', 'meta_description', 'og_image', 'sort_order', 'published_at',
+        'fulfillment_requires_shipping', 'is_returnable',
     ];
 
     protected function casts(): array
@@ -27,6 +31,8 @@ class Product extends Model
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
             'track_stock' => 'boolean',
+            'fulfillment_requires_shipping' => 'boolean',
+            'is_returnable' => 'boolean',
             'published_at' => 'datetime',
         ];
     }
@@ -73,7 +79,7 @@ class Product extends Model
 
     public function scopePublished(Builder $query): Builder
     {
-        return $query->where('status', 'published')->where('is_active', true)
+        return $query->where('status', 'published')->where('is_active', true)->whereNull('deleted_at')
             ->where(fn ($q) => $q->whereNull('published_at')->orWhere('published_at', '<=', now()));
     }
 
@@ -106,7 +112,13 @@ class Product extends Model
 
     public function getRequiresShippingAttribute(): bool
     {
-        return in_array($this->type, ['hardware', 'hybrid', 'bundle']);
+        // An explicit product-level decision wins. Bundles are not forced to be physical:
+        // a bundle is physical only when an administrator marks it so.
+        if ($this->fulfillment_requires_shipping !== null) {
+            return (bool) $this->fulfillment_requires_shipping;
+        }
+
+        return in_array($this->type, ['hardware', 'hybrid'], true);
     }
 
     public function getIsPurchasableAttribute(): bool

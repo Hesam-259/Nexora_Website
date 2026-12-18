@@ -18,7 +18,8 @@ return [
         'max_image_kb' => 4096,
         'max_document_kb' => 10240,
         'max_attachment_kb' => 8192,
-        'image_mimes' => ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'],
+        // SVG uploads are disabled: they can contain active content and are not needed.
+        'image_mimes' => ['jpg', 'jpeg', 'png', 'webp', 'gif'],
         'document_mimes' => ['pdf', 'zip', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv'],
         'attachment_mimes' => ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip', 'txt', 'log', 'csv'],
     ],
@@ -26,6 +27,32 @@ return [
     'releases' => [
         'disk' => env('RELEASES_DISK', 'local'),
         'max_kb' => 512000,
+        // Only enable formats Nexora actually distributes. Comma-separated in .env.
+        'allowed_extensions' => array_values(array_filter(array_map('trim', explode(',', env('RELEASE_ALLOWED_EXTENSIONS', 'zip,exe,msi,apk,dmg,deb,rpm'))))),
+    ],
+
+    'inventory' => [
+        // Unpaid orders keep their stock reservation for this many hours.
+        'reservation_hours' => (int) env('INVENTORY_RESERVATION_HOURS', 48),
+    ],
+
+    'shipping' => [
+        // Manual shipping: set a flat rate (Toman) or explicitly enable free shipping.
+        // When neither is configured, physical checkout asks the customer to contact support for a quote.
+        'flat_rate' => env('SHIPPING_FLAT_RATE') !== null && env('SHIPPING_FLAT_RATE') !== '' ? (int) env('SHIPPING_FLAT_RATE') : null,
+        'free_shipping_enabled' => filter_var(env('SHIPPING_FREE_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'methods' => [
+            'standard' => 'ارسال استاندارد (مدیریت دستی)',
+        ],
+    ],
+
+    'api' => [
+        'abilities' => [
+            'licenses.validate' => 'اعتبارسنجی لایسنس',
+            'licenses.activate' => 'فعال‌سازی دستگاه',
+            'licenses.deactivate' => 'غیرفعال‌سازی دستگاه',
+            'releases.read' => 'دریافت اطلاعات نسخه',
+        ],
     ],
 
     'payments' => [
@@ -84,8 +111,12 @@ return [
         'pending_payment' => 'در انتظار پرداخت',
         'paid' => 'پرداخت‌شده',
         'processing' => 'در حال پردازش',
+        'shipped' => 'ارسال‌شده',
+        'delivered' => 'تحویل‌شده',
         'completed' => 'تکمیل‌شده',
         'cancelled' => 'لغوشده',
+        'refund_requested' => 'درخواست بازپرداخت',
+        'partially_refunded' => 'بازپرداخت جزئی',
         'refunded' => 'بازپرداخت‌شده',
     ],
 

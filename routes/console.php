@@ -2,7 +2,7 @@
 
 use Illuminate\Support\Facades\Schedule;
 
-// Clean expired pending carts daily.
-Schedule::command('model:prune')->daily();
+// Expire subscriptions/licenses and release abandoned stock reservations every 15 minutes.
+Schedule::command('nexora:expire')->everyFifteenMinutes()->withoutOverlapping();
 // Automatic daily backup (keep 14 days). Disable by removing this line if not wanted.
-Schedule::command('nexora:backup --keep=14')->dailyAt('03:00');
+Schedule::command('nexora:backup --keep=14')->dailyAt('03:00')->withoutOverlapping();

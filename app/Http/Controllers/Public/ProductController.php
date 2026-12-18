@@ -74,7 +74,7 @@ class ProductController extends Controller
 
     public function show(Product $product)
     {
-        abort_unless($product->status === 'published' && $product->is_active, 404);
+        abort_unless($product->status === 'published' && $product->is_active && ($product->published_at === null || $product->published_at->isPast()), 404);
 
         $product->load(['images', 'plans' => fn ($q) => $q->where('is_active', true), 'variants' => fn ($q) => $q->where('is_active', true), 'category']);
         $faqs = $product->faqs()->published()->get();

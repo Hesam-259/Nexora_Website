@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\Feedback;
 use App\Models\Product;
+use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\MediaService;
 use Illuminate\Http\Request;
@@ -51,7 +52,7 @@ class FeedbackController extends Controller
         }
 
         do {
-            $code = 'FB-'.strtoupper(Str::random(8));
+            $code = 'FB-'.strtoupper(Str::random(12));
         } while (Feedback::where('tracking_code', $code)->exists());
 
         $feedback = Feedback::create([
@@ -68,7 +69,7 @@ class FeedbackController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        \App\Models\User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent', 'product_manager']))->get()
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent', 'product_manager']))->get()
             ->each(fn ($u) => UserNotification::send($u->id, 'بازخورد جدید: '.$feedback->subject, $feedback->type_label, route('admin.feedback.show', $feedback->id), 'feedback'));
 
         return redirect()->route('feedback.thanks', $feedback->tracking_code);

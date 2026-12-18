@@ -17,14 +17,23 @@ use Illuminate\Support\Str;
 abstract class SimpleCrudController extends Controller
 {
     protected string $model;
+
     protected string $route;
+
     protected string $title;
+
     protected array $fields = [];
+
     protected array $columns = [];
+
     protected array $searchable = [];
+
     protected array $with = [];
+
     protected array $order = ['id' => 'desc'];
+
     protected int $perPage = 15;
+
     protected string $permission = 'content.manage';
 
     public function index(Request $request)
@@ -196,9 +205,7 @@ abstract class SimpleCrudController extends Controller
         return $data;
     }
 
-    protected function afterSave(Model $item, Request $request, array $data): void
-    {
-    }
+    protected function afterSave(Model $item, Request $request, array $data): void {}
 
     protected function deleteReplacedFiles(Model $item, array $files): void
     {

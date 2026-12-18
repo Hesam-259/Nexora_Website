@@ -55,6 +55,7 @@ class MediaController extends Controller
         abort_unless(auth()->user()->hasPermission('content.manage'), 403);
         $data = $request->validate(['alt' => ['nullable', 'string', 'max:255'], 'title' => ['nullable', 'string', 'max:255']]);
         $medium->update($data);
+        AuditLogger::log('media.update', 'ویرایش اطلاعات رسانه: '.($medium->original_name ?: $medium->filename), $medium);
 
         return back()->with('success', 'اطلاعات فایل ذخیره شد.');
     }

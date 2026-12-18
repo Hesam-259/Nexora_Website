@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Feedback extends Model
 {
     protected $table = 'feedbacks';
+
     protected $fillable = [
         'tracking_code', 'user_id', 'product_id', 'type', 'subject', 'body', 'attachments', 'status',
         'admin_note', 'reply', 'is_useful', 'name', 'email', 'ip',

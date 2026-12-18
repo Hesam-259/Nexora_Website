@@ -26,7 +26,7 @@
                     </div>
                     <div class="text-sm leading-8 whitespace-pre-line">{{ $message->body }}</div>
                     @if(! empty($message->attachments))
-                        <div class="mt-3 flex flex-wrap gap-2">@foreach($message->attachments as $att)<span class="badge badge-muted"><x-icon name="file" class="w-3.5 h-3.5" /> {{ $att['name'] ?? 'پیوست' }}</span>@endforeach</div>
+                        <div class="mt-3 flex flex-wrap gap-2">@foreach($message->attachments as $ai => $att)<a href="{{ route('admin.tickets.attachment', [$ticket, $message->id, $ai]) }}" class="badge badge-muted hover:border-primary"><x-icon name="file" class="w-3.5 h-3.5" /> {{ $att['name'] ?? 'پیوست' }}</a>@endforeach</div>
                     @endif
                 </div>
             @endforeach

@@ -9,6 +9,7 @@ use App\Services\OrderService;
 use App\Services\PaymentManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class CheckoutController extends Controller
 {
@@ -22,10 +23,13 @@ class CheckoutController extends Controller
         }
         $addresses = Auth::user()->addresses()->orderByDesc('is_default')->get();
         $onlineEnabled = $this->payments->onlineEnabled();
+        $idempotencyKey = session('checkout_idempotency_key') ?: (string) Str::uuid();
+        session(['checkout_idempotency_key' => $idempotencyKey]);
 
         return view('checkout.index', $summary + [
             'addresses' => $addresses,
             'onlineEnabled' => $onlineEnabled,
+            'idempotencyKey' => $idempotencyKey,
             'title' => 'تکمیل سفارش',
             'metaDescription' => 'ثبت سفارش در Nexora',
         ]);
@@ -38,6 +42,7 @@ class CheckoutController extends Controller
             'billing_phone' => ['required', 'string', 'max:30'],
             'billing_email' => ['nullable', 'email', 'max:190'],
             'customer_note' => ['nullable', 'string', 'max:2000'],
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
             'address_id' => ['nullable', 'integer'],
             'recipient_name' => ['nullable', 'string', 'max:150'],
             'shipping_phone' => ['nullable', 'string', 'max:30'],
@@ -85,6 +90,7 @@ class CheckoutController extends Controller
                 'billing_email' => $validated['billing_email'] ?? Auth::user()->email,
                 'customer_note' => $validated['customer_note'] ?? null,
                 'shipping_address' => $shippingAddress,
+                'idempotency_key' => $validated['idempotency_key'] ?? session('checkout_idempotency_key') ?: (string) Str::uuid(),
             ]);
         } catch (\RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());

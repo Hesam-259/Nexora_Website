@@ -10,6 +10,7 @@ use App\Services\AuditLogger;
 use App\Services\HtmlSanitizer;
 use App\Support\SectionSchema;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -79,7 +80,7 @@ class PageController extends Controller
         }
         $page->update($data);
         if ($page->slug === 'home') {
-            \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+            Cache::forget('cms.page.home');
         }
         if ($request->boolean('save_revision')) {
             $this->snapshot($page->fresh('sections'), $request->input('revision_note', 'ذخیره دستی'));
@@ -118,7 +119,7 @@ class PageController extends Controller
             'sort_order' => (int) $page->sections()->max('sort_order') + 1,
             'is_visible' => true,
         ]);
-        \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+        Cache::forget('cms.page.home');
         AuditLogger::log('page.section.add', 'افزودن بخش '.$section->name.' به صفحه '.$page->title, $page);
 
         return redirect()->route('admin.pages.edit', $page)->with('success', 'بخش اضافه شد.')->withFragment('section-'.$section->id);
@@ -140,7 +141,7 @@ class PageController extends Controller
                 'surface' => in_array($request->input('settings.surface'), ['default', 'alt'], true) ? $request->input('settings.surface') : 'default',
             ],
         ]);
-        \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+        Cache::forget('cms.page.home');
         AuditLogger::log('page.section.update', 'ویرایش بخش '.$section->name.' صفحه '.$page->title, $section);
 
         return redirect()->route('admin.pages.edit', $page)->with('success', 'بخش ذخیره شد.')->withFragment('section-'.$section->id);
@@ -151,7 +152,7 @@ class PageController extends Controller
         $this->authorizePerm('content.manage');
         abort_unless($section->page_id === $page->id, 404);
         $section->update(['is_visible' => ! $section->is_visible]);
-        \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+        Cache::forget('cms.page.home');
         AuditLogger::log('page.section.toggle', 'تغییر نمایش بخش '.$section->name, $section);
 
         return back()->with('success', 'نمایش بخش تغییر کرد.')->withFragment('section-'.$section->id);
@@ -177,7 +178,8 @@ class PageController extends Controller
             $sections[$index]->update(['sort_order' => $b->sort_order]);
             $sections[$swapIndex]->update(['sort_order' => $a->sort_order]);
         });
-        \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+        Cache::forget('cms.page.home');
+        AuditLogger::log('page.section.reorder', 'جابه‌جایی بخش '.$section->name.' در صفحه '.$page->title, $section);
 
         return back()->with('success', 'ترتیب بخش‌ها تغییر کرد.')->withFragment('section-'.$section->id);
     }
@@ -188,7 +190,7 @@ class PageController extends Controller
         abort_unless($section->page_id === $page->id, 404);
         $name = $section->name;
         $section->delete();
-        \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+        Cache::forget('cms.page.home');
         AuditLogger::log('page.section.delete', 'حذف بخش '.$name.' از صفحه '.$page->title, $page);
 
         return redirect()->route('admin.pages.edit', $page)->with('success', 'بخش حذف شد.');
@@ -241,7 +243,7 @@ class PageController extends Controller
                 ]);
             }
         });
-        \Illuminate\Support\Facades\Cache::forget('cms.page.home');
+        Cache::forget('cms.page.home');
         AuditLogger::log('page.restore', 'بازگردانی صفحه '.$page->title.' به نسخه #'.$revision->id, $page);
 
         return redirect()->route('admin.pages.edit', $page)->with('success', 'صفحه به نسخه انتخاب‌شده بازگردانده شد.');

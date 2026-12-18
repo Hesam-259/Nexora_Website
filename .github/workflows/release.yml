@@ -1,0 +1,112 @@
+name: Release packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (for example v0.2.0-rc.1)'
+        required: true
+        default: 'v0.2.0-rc.1'
+      prerelease:
+        description: 'Mark as prerelease'
+        required: true
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build source and production archives
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, pdo_sqlite, zip, bcmath, fileinfo, openssl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=${{ github.event.inputs.prerelease }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build source archive (tracked source only)
+        run: |
+          mkdir -p dist
+          VERSION="${{ steps.version.outputs.version }}"
+          git archive --format=zip --prefix="nexora-source-${VERSION}/" -o "dist/nexora-source-${VERSION}.zip" HEAD
+      - name: Install production PHP dependencies and build assets
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
+          npm ci
+          npm run build
+      - name: Build production deployment archive
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          STAGE="stage/nexora"
+          rm -rf stage && mkdir -p "$STAGE"
+          cp -a app bootstrap config database public resources routes storage artisan composer.json composer.lock package.json package-lock.json vite.config.js .env.example "$STAGE/"
+          cp -a vendor "$STAGE/vendor"
+          cp -a README.md DEPLOYMENT.md BACKUP-RESTORE.md SECURITY.md RELEASE.md "$STAGE/"
+          if [ -d docs ]; then cp -a docs "$STAGE/docs"; fi
+          if [ -d scripts ]; then cp -a scripts "$STAGE/scripts"; fi
+          rm -rf "$STAGE"/storage/logs/* "$STAGE"/storage/framework/cache/* "$STAGE"/storage/framework/sessions/* "$STAGE"/storage/framework/views/* "$STAGE"/storage/app/backups "$STAGE"/storage/app/private/* "$STAGE"/storage/app/public/* "$STAGE"/public/storage "$STAGE"/public/hot
+          find "$STAGE"/storage/app -maxdepth 2 -type d -exec sh -c 'for d; do [ "$(basename "$d")" = app ] || touch "$d/.gitignore"; done' _ {} +
+          find "$STAGE"/storage/framework -maxdepth 2 -type d -exec sh -c 'for d; do [ "$(basename "$d")" = framework ] || touch "$d/.gitignore"; done' _ {} +
+          find "$STAGE" -name '.env' -delete
+          find "$STAGE"/database -maxdepth 1 -name '*.sqlite*' -delete
+          (cd "$STAGE" && zip -qr "../../dist/nexora-production-${VERSION}.zip" .)
+          ls -lh dist
+      - name: Verify archives
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          cd dist
+          sha256sum "nexora-source-${VERSION}.zip" "nexora-production-${VERSION}.zip" > SHA256SUMS.txt
+          echo "--- production archive checks ---"
+          unzip -l "nexora-production-${VERSION}.zip" | grep -E 'artisan|vendor/autoload.php|public/build/manifest.json|composer.lock' > /dev/null
+          if unzip -l "nexora-production-${VERSION}.zip" | grep -qE '(^| )\.env$|node_modules/|database\.sqlite|storage/app/private/releases'; then
+            echo "Forbidden file found in production archive" >&2
+            exit 1
+          fi
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexora-release-${{ steps.version.outputs.version }}
+          path: dist/*
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          cd dist
+          NOTES="Nexora ${VERSION}
+
+          This prerelease contains two archives:
+          - nexora-source-${VERSION}.zip: complete git-tracked source tree (no vendor/node_modules build output).
+          - nexora-production-${VERSION}.zip: deployment package with production Composer dependencies (--no-dev) and compiled public/build assets. No .env, secrets, database data, uploads or backups are included.
+
+          Verify downloads with SHA256SUMS.txt. See RELEASE.md and DEPLOYMENT.md."
+          echo "$NOTES" > release-notes.md
+          if [ "$PRERELEASE" = "true" ]; then PREFLAG="--prerelease"; else PREFLAG=""; fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" "nexora-source-${VERSION}.zip" "nexora-production-${VERSION}.zip" SHA256SUMS.txt release-notes.md --clobber
+          else
+            gh release create "$VERSION" "nexora-source-${VERSION}.zip" "nexora-production-${VERSION}.zip" SHA256SUMS.txt release-notes.md --title "Nexora ${VERSION}" --notes-file release-notes.md $PREFLAG
+          fi

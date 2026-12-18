@@ -1,116 +1,53 @@
 # Nexora — TODO
 
-Status legend: `[x]` verified, `[ ]` not done yet.
+Status legend: `[x]` done and verified, `[ ]` not done / not verified.
 
-## Phase 1 — Research and Architecture
-- [x] Inspect workspace (empty Laravel-ready workspace, no uploaded assets on disk)
-- [x] Review design reference (Scalable template: dark glass panels, violet glow, large type)
-- [x] Recreate Nexora logo as SVG from the supplied reference images
-- [x] Select stack: Laravel 12 (PHP 8.2+), MySQL (SQLite for local/tests), Blade + Alpine.js + Tailwind CSS 4 + Vite
-- [x] Define database schema (see DATABASE.md)
-- [x] Create TODO.md and AGENTS.md
+## Audit remediation (2026-12-18)
+- [x] P0 internal support notes hidden from customers at query level + tests
+- [x] P0 authorized private ticket attachment downloads (customer/admin) + internal attachment denial
+- [x] P0 safe product lifecycle: soft delete, archive, restore; licenses/orders preserved
+- [x] P0 safe user deletion: soft delete, anonymization, financial/license history preserved
+- [x] P1 inventory service: variant stock ownership, row locks, reservations, availability, movement before/after
+- [x] P1 overselling prevention and checkout re-validation
+- [x] P1 configurable shipping (flat rate / explicit free shipping / manual quote required)
+- [x] P1 digital bundle fulfillment is not forced physical
+- [x] P1 validated order state machine
+- [x] P1 idempotent payment confirmation and checkout idempotency key
+- [x] P1 unified refund service with persisted refund records and digital entitlement revocation
+- [x] P1 discount reservations consumed on payment and released on cancellation
+- [x] P1 one license issued per purchased software unit
+- [x] P1 subscription/license synchronization + scheduled `nexora:expire`
+- [x] P1 API token abilities required, expired/revoked rejected, admin token management UI
+- [x] P1 license key encryption at rest + hash lookup (legacy keys still readable)
+- [x] P1 concurrent activation locked
+- [x] P1 backup command fails on incomplete DB backup; password via environment; archive verified
+- [x] P1 explicit trusted proxies only (no wildcard)
+- [x] P1 published/due scope enforced for public page and product routes
+- [x] P1 SVG uploads rejected; release upload extension allowlist + checksum
+- [x] P1 tracking privacy and longer random tracking codes
+- [x] P2 audit log additions for product media/plans/variants/versions, media and page section actions
+- [x] P2 CMS cache invalidation for page sections
+- [x] P2 cart uniqueness and guest merge quantity cap
+- [x] P2 `nexora:doctor` production readiness check
+- [x] CI workflow (PHP 8.2 SQLite, PHP 8.3 MySQL 8, frontend build/audit)
+- [x] Release workflow + local `scripts/build-release.sh` for source and production ZIPs
+- [x] Documentation refreshed (README, AUDIT-REPORT, SECURITY, TESTING, DATABASE, DEPLOYMENT, BACKUP-RESTORE, CHANGELOG, RELEASE)
 
-## Phase 2 — Foundation
-- [x] Install Laravel 12, npm dependencies, Vazirmatn font
-- [x] Configure .env.example, config/nexora.php, Persian locale
-- [x] Migrations for all domains
-- [x] Models with relationships
-- [x] Auth (register/login/logout/password reset) + rate limiting
-- [x] RBAC (roles, permissions, policies, middleware)
-- [x] Base layouts (public, customer, admin)
+## Verification performed in this workspace
+- [x] `php artisan test` — 69 passed, 388 assertions (SQLite in-memory)
+- [x] `vendor/bin/pint --test`
+- [x] `composer validate --strict` and `composer audit`
+- [x] `npm ci`, `npm run build`, `npm audit`
+- [x] `php artisan migrate:fresh --seed --force` on SQLite
+- [x] `php artisan nexora:doctor`
 
-## Phase 3 — Design System
-- [x] Three themes (dark, light, nexora) with CSS variables and persistence
-- [x] RTL foundation, Persian typography, logical properties
-- [x] UI components: buttons, cards, forms, modals, badges, alerts, tables
-- [x] Navbar (CMS menu, mobile menu, theme switcher) and footer (CMS)
-- [x] Animation utilities with prefers-reduced-motion support
-
-## Phase 4 — Public Website
-- [x] Homepage (CMS sections)
-- [x] Product listing with search, filters, sorting
-- [x] Product detail (plans, gallery, specs, FAQ, related)
-- [x] About, Services, Contact, FAQ, Blog, Blog article, custom pages
-- [x] Support Center, Feedback, Service request, Track request
-- [x] Cart, Checkout, Order confirmation
-- [x] 404 and maintenance pages
-
-## Phase 5 — CMS
-- [x] Block-based page builder (sections, reorder, visibility, drafts, publish, preview)
-- [x] Revision history and restore
-- [x] FAQ + categories management
-- [x] Menus management
-- [x] Banners, testimonials, blog, KB
-- [x] Media library
-- [x] Settings (general, contact, SEO, theme, integrations)
-- [x] HTML sanitizer for rich text
-
-## Phase 6 — Product and Commerce
-- [x] Product catalog (software, hardware, hybrid, digital, service, custom, bundle)
-- [x] Pricing models (one-time, lifetime, subscription, custom, contact, free)
-- [x] Product images, plans, variants, versions, features, specs, FAQs
-- [x] Cart persistence (session + user)
-- [x] Orders, order items, discounts, invoices, addresses
-- [x] Inventory movements, shipments, returns
-- [x] Payment provider abstraction (disabled by default, no fake payments)
-- [x] License generation, activation, validation API
-- [x] Download center with private file storage and authorization
-
-## Phase 7 — Customer Portal
-- [x] Dashboard overview
-- [x] Profile and password
-- [x] Orders and invoices
-- [x] Licenses and devices
-- [x] Downloads
-- [x] Subscriptions
-- [x] Support tickets
-- [x] Service requests
-- [x] Notifications
-- [x] Wishlist
-
-## Phase 8 — Admin Panel
-- [x] Dashboard with real data and date filters
-- [x] Products, categories, plans, variants, versions, licenses, subscriptions
-- [x] Orders, discounts, inventory, shipments, returns, invoices
-- [x] Users, roles and permissions
-- [x] Tickets, feedback, contact messages, service requests
-- [x] Blog, FAQ, pages, menus, banners, testimonials, media, KB
-- [x] Settings, integrations status, audit logs
-- [x] Audit logging of admin actions
-
-## Phase 9 — Support and Services
-- [x] Support Center ticketing with attachments and internal notes
-- [x] Knowledge base
-- [x] Feedback system with tracking code
-- [x] Contact form
-- [x] On-site service request workflow (Yazd)
-
-## Phase 10 — Security and Optimization
-- [x] Security headers, CSRF, rate limits, validation, escaping
-- [x] Secure uploads (MIME + size), private storage for releases
-- [x] Authorization tests, customer data isolation
-- [x] Sitemap, robots.txt, meta tags, JSON-LD
-- [x] Eager loading, indexes, pagination
-
-## Phase 11 — QA
-- [x] Backend feature tests — 46 tests, 229 assertions passing on SQLite in-memory (see TESTING.md)
-- [x] Production asset build (`npm run build`)
-- [x] HTTP smoke test of public pages, login, customer portal pages and all main admin pages (local `php artisan serve`)
-- [x] Homepage visual check in the browser (desktop width, RTL, Vazirmatn, dark theme, no horizontal overflow)
-- [x] Bug fixes from QA: Blade `@context` JSON-LD compile error, missing `AuthorizesRequests` trait, `feedbacks` table name, dashboard route name, admin user status field
-- [ ] Full visual review of every page across mobile/desktop and all three themes (only homepage desktop was viewed in the browser; other pages verified by automated HTTP/HTML tests)
-- [ ] MySQL runtime test (no MySQL server in this build VM; SQLite only)
-- [ ] Live/sandbox payment test with a real Zarinpal merchant account (not available; gateway disabled by default)
-
-## Phase 12 — Documentation and Delivery
-- [x] README.md, DEPLOYMENT.md, SECURITY.md, DATABASE.md, TESTING.md, BACKUP-RESTORE.md, CHANGELOG.md
-- [x] docs/architecture/ (overview, cms, commerce, licensing, payments, api, themes)
-- [x] Final review and delivery report
-
-## Known limits / not verified (see TESTING.md)
-- [ ] MySQL migrations not executed against a real MySQL/MariaDB server
-- [ ] Real payment gateway flow (Zarinpal REST v4 implemented, credentials unavailable, disabled by default)
-- [ ] Real SMS/SMTP delivery (SMS driver is `log` only; mail defaults to `log`)
-- [ ] `mysqldump` path of `nexora:backup` not executed (no `mysqldump` in VM)
-- [ ] Two-factor authentication flow (schema fields exist only)
-- [ ] Browser file uploads (media library, product images, release files) only covered by code paths/tests, not manually uploaded in a browser
+## Not verified / remaining limitations
+- [ ] MySQL 8 / MariaDB migration and test run on a real server (CI job exists; not executed in this VM)
+- [ ] Full browser visual QA across 360/390/430/768/1024/1366/1920 px and all three themes
+- [ ] Two-factor authentication (TOTP enrollment, recovery codes, login challenge) — schema fields exist only
+- [ ] Optional email verification workflow (kept disabled; no SMTP credentials)
+- [ ] Live/sandbox payment gateway test (Zarinpal remains disabled without credentials)
+- [ ] Real SMS/SMTP delivery (log drivers only)
+- [ ] `mysqldump` backup run against a real MySQL host
+- [ ] CSP nonce/hash migration to remove `'unsafe-inline'` / `'unsafe-eval'` (Alpine.js runtime requires eval in current setup)
+- [ ] Legacy plaintext license keys are re-encrypted lazily on save; run a maintenance pass on production data if immediate encryption is required

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Carbon\Carbon;
+
 class Jalali
 {
     public static function toJalali(int $gy, int $gm, int $gd): array
@@ -62,7 +64,7 @@ class Jalali
         if (! $date) {
             return '—';
         }
-        $date = \Carbon\Carbon::instance($date)->setTimezone(config('nexora.timezone', 'Asia/Tehran'));
+        $date = Carbon::instance($date)->setTimezone(config('nexora.timezone', 'Asia/Tehran'));
         [$jy, $jm, $jd] = self::toJalali((int) $date->format('Y'), (int) $date->format('n'), (int) $date->format('j'));
         $out = str_replace(['Y', 'm', 'd'], [sprintf('%04d', $jy), sprintf('%02d', $jm), sprintf('%02d', $jd)], $pattern);
         $out = str_replace(['H', 'i'], [$date->format('H'), $date->format('i')], $out);

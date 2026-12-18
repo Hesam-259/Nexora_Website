@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Models\Order;
-use App\Models\ReturnRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -42,6 +41,10 @@ class OrderController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:2000']], [], ['reason' => 'دلیل بازگشت']);
         if ($order->returnRequests()->whereNotIn('status', ['rejected'])->exists()) {
             return back()->with('error', 'برای این سفارش قبلاً درخواست بازگشت ثبت شده است.');
+        }
+        $order->loadMissing('items.product');
+        if ($order->items->contains(fn ($item) => $item->product && $item->product->is_returnable === false)) {
+            return back()->with('error', 'طبق سیاست محصول، این سفارش قابل بازگشت نیست. برای بررسی با پشتیبانی تماس بگیرید.');
         }
         $order->returnRequests()->create(['user_id' => Auth::id(), 'reason' => $data['reason'], 'status' => 'requested']);
 

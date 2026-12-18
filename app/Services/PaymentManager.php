@@ -15,8 +15,8 @@ class PaymentManager
     public function __construct()
     {
         $this->gateways = [
-            'manual' => new ManualGateway(),
-            'zarinpal' => new ZarinpalGateway(),
+            'manual' => new ManualGateway,
+            'zarinpal' => new ZarinpalGateway,
         ];
     }
 

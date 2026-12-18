@@ -110,14 +110,15 @@
                     <h2 class="font-bold mb-3">درخواست‌های بازگشت کالا</h2>
                     @foreach($order->returnRequests as $ret)
                         <div class="rounded-xl border border-line p-4 text-sm mb-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="font-bold">درخواست #{{ fa_num($ret->id) }}</span><span class="badge badge-primary">{{ ['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refunded' => 'بازپرداخت‌شده'][$ret->status] ?? $ret->status }}</span></div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="font-bold">درخواست #{{ fa_num($ret->id) }}</span><span class="badge badge-primary">{{ ['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refund_awaiting' => 'در انتظار بازپرداخت', 'refunded' => 'بازپرداخت‌شده'][$ret->status] ?? $ret->status }}</span></div>
                             <p class="text-muted leading-7">{{ $ret->reason }}</p>
                             @if($canManage)
                                 <form method="POST" action="{{ route('admin.orders.returns.update', [$order, $ret->id]) }}" class="grid gap-2 sm:grid-cols-4 mt-3 items-end">
                                     @csrf @method('PUT')
-                                    <div><label class="label text-xs mb-1">وضعیت</label><select name="status" class="input input-sm">@foreach(['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refunded' => 'بازپرداخت‌شده'] as $k => $v)<option value="{{ $k }}" @selected($ret->status === $k)>{{ $v }}</option>@endforeach</select></div>
+                                    <div><label class="label text-xs mb-1">وضعیت</label><select name="status" class="input input-sm">@foreach(['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refund_awaiting' => 'در انتظار بازپرداخت', 'refunded' => 'بازپرداخت‌شده'] as $k => $v)<option value="{{ $k }}" @selected($ret->status === $k)>{{ $v }}</option>@endforeach</select></div>
                                     <div><label class="label text-xs mb-1">مبلغ بازپرداخت (تومان)</label><input name="refund_amount" type="number" min="0" value="{{ $ret->refund_amount }}" class="input input-sm" dir="ltr"></div>
-                                    <div class="sm:col-span-2"><label class="label text-xs mb-1">یادداشت مدیر</label><input name="admin_note" value="{{ $ret->admin_note }}" class="input input-sm"></div>
+                                    <div><label class="label text-xs mb-1">شماره مرجع بازپرداخت</label><input name="refund_reference" class="input input-sm" dir="ltr" placeholder="برای وضعیت بازپرداخت الزامی"></div>
+                                    <div class="sm:col-span-3"><label class="label text-xs mb-1">یادداشت مدیر</label><input name="admin_note" value="{{ $ret->admin_note }}" class="input input-sm"></div>
                                     <div class="sm:col-span-4"><button class="btn btn-secondary btn-sm">به‌روزرسانی بازگشت</button></div>
                                 </form>
                             @endif

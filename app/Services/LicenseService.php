@@ -3,12 +3,11 @@
 namespace App\Services;
 
 use App\Models\License;
-use App\Models\LicenseActivation;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Subscription;
 use App\Models\User;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 
 class LicenseService
 {
@@ -25,7 +24,7 @@ class LicenseService
                 $groups[] = $part;
             }
             $key = 'NXR-'.implode('-', $groups);
-        } while (License::where('license_key', $key)->exists());
+        } while (License::where('license_key_hash', License::hashKey($key))->exists());
 
         return $key;
     }
@@ -66,7 +65,12 @@ class LicenseService
     /** Validate a license key for a product (machine API). */
     public function validate(string $key, ?string $productSlug = null): array
     {
-        $license = License::with('product', 'activeActivations')->where('license_key', $key)->first();
+        $license = License::with('product', 'activeActivations')->where('license_key_hash', License::hashKey($key))->first();
+        if (! $license) {
+            // Legacy fallback for old rows not yet migrated with a hash.
+            $license = License::with('product', 'activeActivations')->whereNull('license_key_hash')->get()
+                ->first(fn (License $l) => hash_equals((string) $l->license_key, strtoupper(trim($key))));
+        }
         if (! $license) {
             return ['valid' => false, 'reason' => 'not_found', 'message' => 'لایسنس یافت نشد.'];
         }
@@ -95,40 +99,48 @@ class LicenseService
 
     public function activate(string $key, string $deviceId, ?string $deviceName = null, ?string $os = null, ?string $ip = null): array
     {
-        $check = $this->validate($key);
-        if (! $check['valid']) {
-            return $check + ['activated' => false];
-        }
-        $license = License::where('license_key', $key)->firstOrFail();
-        $existing = $license->activations()->where('device_id', $deviceId)->first();
-        if ($existing && $existing->deactivated_at === null) {
-            $existing->update(['last_seen_at' => now(), 'ip' => $ip]);
-
-            return ['valid' => true, 'activated' => true, 'message' => 'دستگاه قبلاً فعال شده است.'];
-        }
-        $activeCount = $license->activeActivations()->count();
-        if ($activeCount >= $license->max_activations) {
-            return ['valid' => false, 'activated' => false, 'reason' => 'activation_limit', 'message' => 'تعداد دستگاه‌های مجاز تکمیل شده است.'];
-        }
-        if ($existing) {
-            $existing->update(['activated_at' => now(), 'last_seen_at' => now(), 'deactivated_at' => null, 'device_name' => $deviceName, 'os' => $os, 'ip' => $ip]);
-        } else {
-            $license->activations()->create([
-                'device_id' => $deviceId,
-                'device_name' => $deviceName,
-                'os' => $os,
-                'ip' => $ip,
-                'activated_at' => now(),
-                'last_seen_at' => now(),
-            ]);
+        $license = License::findByKey($key);
+        if (! $license) {
+            return ['valid' => false, 'activated' => false, 'reason' => 'not_found', 'message' => 'لایسنس یافت نشد.'];
         }
 
-        return ['valid' => true, 'activated' => true, 'message' => 'دستگاه با موفقیت فعال شد.'];
+        // Lock the license row so concurrent activations cannot exceed the device limit.
+        return DB::transaction(function () use ($license, $deviceId, $deviceName, $os, $ip) {
+            $license = License::whereKey($license->id)->lockForUpdate()->firstOrFail();
+            $check = $this->validate((string) $license->license_key);
+            if (! $check['valid']) {
+                return $check + ['activated' => false];
+            }
+            $existing = $license->activations()->where('device_id', $deviceId)->first();
+            if ($existing && $existing->deactivated_at === null) {
+                $existing->update(['last_seen_at' => now(), 'ip' => $ip]);
+
+                return ['valid' => true, 'activated' => true, 'message' => 'دستگاه قبلاً فعال شده است.'];
+            }
+            $activeCount = $license->activeActivations()->lockForUpdate()->count();
+            if ($activeCount >= $license->max_activations) {
+                return ['valid' => false, 'activated' => false, 'reason' => 'activation_limit', 'message' => 'تعداد دستگاه‌های مجاز تکمیل شده است.'];
+            }
+            if ($existing) {
+                $existing->update(['activated_at' => now(), 'last_seen_at' => now(), 'deactivated_at' => null, 'device_name' => $deviceName, 'os' => $os, 'ip' => $ip]);
+            } else {
+                $license->activations()->create([
+                    'device_id' => $deviceId,
+                    'device_name' => $deviceName,
+                    'os' => $os,
+                    'ip' => $ip,
+                    'activated_at' => now(),
+                    'last_seen_at' => now(),
+                ]);
+            }
+
+            return ['valid' => true, 'activated' => true, 'message' => 'دستگاه با موفقیت فعال شد.'];
+        });
     }
 
     public function deactivate(string $key, string $deviceId): array
     {
-        $license = License::where('license_key', $key)->first();
+        $license = License::findByKey($key);
         if (! $license) {
             return ['valid' => false, 'deactivated' => false, 'reason' => 'not_found'];
         }
@@ -165,10 +177,57 @@ class LicenseService
         ]);
     }
 
-    /** Renew a license and its subscription by N days. */
+    /** Renew a license and every linked subscription consistently. */
     public function renew(License $license, int $days): void
     {
-        $base = $license->expires_at && $license->expires_at->isFuture() ? $license->expires_at : now();
-        $license->update(['expires_at' => $base->copy()->addDays($days), 'status' => 'active']);
+        DB::transaction(function () use ($license, $days) {
+            $license = License::whereKey($license->id)->lockForUpdate()->firstOrFail();
+            $base = $license->expires_at && $license->expires_at->isFuture() ? $license->expires_at->copy() : now();
+            $expires = $base->addDays($days);
+            $license->update(['expires_at' => $expires, 'status' => 'active']);
+            $license->subscriptions()->update(['ends_at' => $expires, 'status' => 'active']);
+        });
+    }
+
+    /** Synchronize license status when a subscription is changed by an administrator. */
+    public function syncLicenseStatus(License $license, string $subscriptionStatus, $endsAt = null): void
+    {
+        $status = match ($subscriptionStatus) {
+            'active' => 'active',
+            'cancelled' => 'revoked',
+            'expired' => 'expired',
+            default => $license->status,
+        };
+        $update = ['status' => $status];
+        if ($endsAt) {
+            $update['expires_at'] = $endsAt;
+        }
+        $license->update($update);
+    }
+
+    /** Expire due subscriptions and their licenses. Returns counts. */
+    public function expireDue(): array
+    {
+        $subscriptions = 0;
+        $licenses = 0;
+        DB::transaction(function () use (&$subscriptions, &$licenses) {
+            $due = Subscription::where('status', 'active')->whereNotNull('ends_at')->where('ends_at', '<=', now())->lockForUpdate()->get();
+            foreach ($due as $subscription) {
+                $subscription->update(['status' => 'expired']);
+                $subscriptions++;
+                if ($subscription->license && $subscription->license->status === 'active') {
+                    $subscription->license->update(['status' => 'expired']);
+                    $licenses++;
+                }
+            }
+            $expiredLicenses = License::where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now())->lockForUpdate()->get();
+            foreach ($expiredLicenses as $license) {
+                $license->update(['status' => 'expired']);
+                $license->subscriptions()->where('status', 'active')->update(['status' => 'expired']);
+                $licenses++;
+            }
+        });
+
+        return ['subscriptions' => $subscriptions, 'licenses' => $licenses];
     }
 }

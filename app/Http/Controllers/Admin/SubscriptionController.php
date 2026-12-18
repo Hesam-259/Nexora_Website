@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Subscription;
 use App\Services\AuditLogger;
+use App\Services\LicenseService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SubscriptionController extends Controller
 {
@@ -24,7 +26,7 @@ class SubscriptionController extends Controller
         return view('admin.subscriptions.index', compact('subscriptions') + ['title' => 'اشتراک‌ها']);
     }
 
-    public function update(Request $request, Subscription $subscription)
+    public function update(Request $request, Subscription $subscription, LicenseService $licenses)
     {
         abort_unless(auth()->user()->hasPermission('subscriptions.manage'), 403);
         $data = $request->validate([
@@ -32,18 +34,25 @@ class SubscriptionController extends Controller
             'renew_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'auto_renew' => ['nullable', 'boolean'],
         ]);
-        $update = ['status' => $data['status'], 'auto_renew' => $request->boolean('auto_renew')];
-        if (! empty($data['renew_days'])) {
-            $base = $subscription->ends_at && $subscription->ends_at->isFuture() ? $subscription->ends_at : now();
-            $update['ends_at'] = $base->copy()->addDays((int) $data['renew_days']);
-            $update['status'] = 'active';
-            if ($subscription->license) {
-                $subscription->license->update(['expires_at' => $update['ends_at'], 'status' => 'active']);
+
+        DB::transaction(function () use ($subscription, $data, $request, $licenses) {
+            $subscription = Subscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
+            $update = ['status' => $data['status'], 'auto_renew' => $request->boolean('auto_renew')];
+            if (! empty($data['renew_days'])) {
+                $base = $subscription->ends_at && $subscription->ends_at->isFuture() ? $subscription->ends_at->copy() : now();
+                $update['ends_at'] = $base->copy()->addDays((int) $data['renew_days']);
+                $update['status'] = 'active';
+                $subscription->update($update);
+                if ($subscription->license) {
+                    $licenses->renew($subscription->license, (int) $data['renew_days']);
+                }
+            } else {
+                $subscription->update($update);
+                if ($subscription->license) {
+                    $licenses->syncLicenseStatus($subscription->license, $data['status'], $data['status'] === 'active' ? $subscription->ends_at : null);
+                }
             }
-        } elseif ($data['status'] === 'cancelled' && $subscription->license) {
-            $subscription->license->update(['status' => 'revoked']);
-        }
-        $subscription->update($update);
+        });
         AuditLogger::log('subscription.update', 'ویرایش اشتراک #'.$subscription->id, $subscription);
 
         return back()->with('success', 'اشتراک به‌روزرسانی شد.');

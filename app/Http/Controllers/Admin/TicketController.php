@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Models\TicketCategory;
-use App\Models\TicketMessage;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\AuditLogger;
 use App\Services\MediaService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class TicketController extends Controller
 {
@@ -76,6 +76,20 @@ class TicketController extends Controller
         AuditLogger::log('ticket.reply', ($internal ? 'یادداشت داخلی' : 'پاسخ').' روی تیکت '.$ticket->ticket_number, $ticket);
 
         return back()->with('success', $internal ? 'یادداشت داخلی ثبت شد.' : 'پاسخ ارسال شد.');
+    }
+
+    public function downloadAttachment(Ticket $ticket, int $messageId, int $index)
+    {
+        abort_unless(auth()->user()->hasPermission('tickets.view'), 403);
+        $message = $ticket->messages()->findOrFail($messageId);
+        $attachment = ($message->attachments ?? [])[$index] ?? null;
+        abort_unless(is_array($attachment) && ! empty($attachment['path']), 404);
+        $path = (string) $attachment['path'];
+        abort_if(str_contains($path, '..') || ! str_starts_with($path, 'attachments/'), 404);
+        abort_unless(Storage::disk('local')->exists($path), 404);
+        $name = preg_replace('/[\r\n"\/\\\\]/', '_', (string) ($attachment['name'] ?? 'attachment'));
+
+        return Storage::disk('local')->download($path, $name);
     }
 
     public function update(Request $request, Ticket $ticket)

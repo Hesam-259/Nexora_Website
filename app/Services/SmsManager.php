@@ -19,7 +19,7 @@ class SmsManager
     public function driver(): SmsDriver
     {
         // Additional providers (e.g. Kavenegar) can be registered here later.
-        return new LogSmsDriver();
+        return new LogSmsDriver;
     }
 
     public function status(): array

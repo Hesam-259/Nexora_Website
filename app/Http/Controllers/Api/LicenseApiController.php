@@ -72,6 +72,7 @@ class LicenseApiController extends Controller
             'release_notes' => $version->release_notes,
             'system_requirements' => $version->system_requirements,
             'file_size' => $version->file_size,
+            'checksum_sha256' => $version->checksum_sha256,
         ]);
     }
 }

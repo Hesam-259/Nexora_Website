@@ -52,7 +52,13 @@ class Page extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => Cache::forget('cms.page.home'));
-        static::deleted(fn () => Cache::forget('cms.page.home'));
+        static::saved(function (Page $page) {
+            Cache::forget('cms.page.home');
+            Cache::forget('cms.page.'.$page->slug);
+        });
+        static::deleted(function (Page $page) {
+            Cache::forget('cms.page.home');
+            Cache::forget('cms.page.'.$page->slug);
+        });
     }
 }

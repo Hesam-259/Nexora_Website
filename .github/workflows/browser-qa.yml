@@ -1,0 +1,62 @@
+name: Browser QA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Playwright smoke and screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_sqlite, zip, bcmath, fileinfo, openssl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install application
+        env:
+          APP_ENV: local
+          APP_KEY: base64:1+xuS73qbVe2Xip7qVFsuq6pu9II4lw5KmCeyhN27zg=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/database.sqlite
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          touch database/database.sqlite
+          php artisan migrate:fresh --seed --force
+          php artisan nexora:admin qa@example.test --password=QaPassword123! --name=QA
+          npm ci
+          npm run build
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Start server and run browser smoke
+        env:
+          APP_ENV: local
+          APP_KEY: base64:1+xuS73qbVe2Xip7qVFsuq6pu9II4lw5KmCeyhN27zg=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/database.sqlite
+          ASSET_URL: http://127.0.0.1:8000
+          QA_BASE_URL: http://127.0.0.1:8000
+        run: |
+          php artisan serve --host=127.0.0.1 --port=8000 > storage/logs/qa-server.log 2>&1 &
+          sleep 3
+          node tests/Browser/qa.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-qa-artifacts
+          path: |
+            qa-screenshots/
+            storage/logs/qa-server.log
+          if-no-files-found: ignore

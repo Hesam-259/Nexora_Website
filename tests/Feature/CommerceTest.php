@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Discount;
 use App\Models\License;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Services\CartService;
 use App\Services\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -44,7 +46,7 @@ class CommerceTest extends TestCase
             'unit_price' => 1,
         ])->assertRedirect();
 
-        $summary = app(\App\Services\CartService::class)->summary();
+        $summary = app(CartService::class)->summary();
         $this->assertSame(2, $summary['count']);
         $this->assertSame(1000000, $summary['total']);
     }
@@ -106,9 +108,10 @@ class CommerceTest extends TestCase
         $this->assertSame('active', $license->status);
         $this->assertSame($license->id, $order->items()->first()->license_id);
 
-        // A verified order cannot be marked paid twice.
-        $this->expectException(\RuntimeException::class);
+        // Payment confirmation is idempotent: retries cannot create a duplicate verified payment.
         $service->markPaid($order, 'bank_transfer', 'ANOTHER-REF');
+        $this->assertSame(1, Payment::where('order_id', $order->id)->where('status', 'verified')->count());
+        $this->assertSame(1, License::where('user_id', $user->id)->count());
     }
 
     public function test_admin_mark_paid_route_records_verified_payment(): void
@@ -162,14 +165,14 @@ class CommerceTest extends TestCase
     {
         $user = $this->makeUser();
         $product = $this->makeProduct(['price' => 1000000]);
-        \App\Models\Discount::create([
+        Discount::create([
             'code' => 'TEST10', 'type' => 'percent', 'value' => 10, 'is_active' => true,
             'starts_at' => now()->subDay(), 'expires_at' => now()->addDay(), 'max_uses' => 100,
         ]);
         $this->addToCart($user, $product);
 
         $this->actingAs($user)->post(route('cart.discount'), ['code' => 'TEST10'])->assertRedirect();
-        $summary = app(\App\Services\CartService::class)->summary();
+        $summary = app(CartService::class)->summary();
         $this->assertSame(100000, $summary['discount_total']);
         $this->assertSame(900000, $summary['total']);
 

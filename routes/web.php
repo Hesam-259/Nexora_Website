@@ -34,7 +34,7 @@ Route::get('/on-site-service', [PublicSite\ServiceRequestController::class, 'cre
 Route::post('/on-site-service', [PublicSite\ServiceRequestController::class, 'store'])->middleware('throttle:5,1')->name('service-requests.store');
 Route::get('/on-site-service/thanks/{code}', [PublicSite\ServiceRequestController::class, 'thanks'])->name('service-requests.thanks');
 Route::get('/track', [PublicSite\TrackController::class, 'index'])->name('track.index');
-Route::post('/track', [PublicSite\TrackController::class, 'lookup'])->middleware('throttle:10,1')->name('track.lookup');
+Route::post('/track', [PublicSite\TrackController::class, 'lookup'])->middleware('throttle:5,1')->name('track.lookup');
 Route::get('/sitemap.xml', PublicSite\SitemapController::class)->name('sitemap');
 Route::get('/robots.txt', [PublicSite\SitemapController::class, 'robots'])->name('robots');
 
@@ -105,6 +105,7 @@ Route::middleware(['auth', 'active'])->prefix('dashboard')->name('dashboard.')->
     Route::get('/tickets/create', [Customer\TicketController::class, 'create'])->name('tickets.create');
     Route::post('/tickets', [Customer\TicketController::class, 'store'])->middleware('throttle:10,1')->name('tickets.store');
     Route::get('/tickets/{ticket}', [Customer\TicketController::class, 'show'])->name('tickets.show');
+    Route::get('/tickets/{ticket}/attachments/{message}/{index}', [Customer\TicketController::class, 'downloadAttachment'])->middleware('throttle:60,1')->name('tickets.attachment');
     Route::post('/tickets/{ticket}/reply', [Customer\TicketController::class, 'reply'])->middleware('throttle:20,1')->name('tickets.reply');
 
     Route::get('/service-requests', [Customer\WishlistController::class, 'serviceRequests'])->name('service-requests');
@@ -131,6 +132,7 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
     Route::get('/products/{product:id}/edit', [Admin\ProductController::class, 'edit'])->name('products.edit');
     Route::put('/products/{product:id}', [Admin\ProductController::class, 'update'])->name('products.update');
     Route::delete('/products/{product:id}', [Admin\ProductController::class, 'destroy'])->name('products.destroy');
+    Route::post('/products/{id}/restore', [Admin\ProductController::class, 'restore'])->name('products.restore');
     Route::post('/products/{product:id}/images', [Admin\ProductController::class, 'uploadImage'])->name('products.images.store');
     Route::delete('/products/{product:id}/images/{image}', [Admin\ProductController::class, 'deleteImage'])->name('products.images.delete');
     Route::post('/products/{product:id}/plans', [Admin\ProductController::class, 'storePlan'])->name('products.plans.store');
@@ -177,6 +179,7 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
     // Support
     Route::get('/tickets', [Admin\TicketController::class, 'index'])->name('tickets.index');
     Route::get('/tickets/{ticket}', [Admin\TicketController::class, 'show'])->name('tickets.show');
+    Route::get('/tickets/{ticket}/attachments/{message}/{index}', [Admin\TicketController::class, 'downloadAttachment'])->name('tickets.attachment');
     Route::post('/tickets/{ticket}/reply', [Admin\TicketController::class, 'reply'])->name('tickets.reply');
     Route::put('/tickets/{ticket}', [Admin\TicketController::class, 'update'])->name('tickets.update');
     Route::resource('ticket-categories', Admin\TicketCategoryController::class)->except(['show']);
@@ -236,5 +239,8 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
     // Settings & logs
     Route::get('/settings', [Admin\SettingController::class, 'index'])->name('settings.index');
     Route::put('/settings', [Admin\SettingController::class, 'update'])->name('settings.update');
+    Route::get('/api-tokens', [Admin\ApiTokenController::class, 'index'])->name('api-tokens.index');
+    Route::post('/api-tokens', [Admin\ApiTokenController::class, 'store'])->name('api-tokens.store');
+    Route::post('/api-tokens/{token}/revoke', [Admin\ApiTokenController::class, 'revoke'])->name('api-tokens.revoke');
     Route::get('/audit', [Admin\AuditLogController::class, 'index'])->name('audit.index');
 });

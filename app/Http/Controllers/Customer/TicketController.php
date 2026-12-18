@@ -7,10 +7,12 @@ use App\Models\Product;
 use App\Models\Ticket;
 use App\Models\TicketCategory;
 use App\Models\TicketMessage;
+use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\MediaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class TicketController extends Controller
@@ -72,7 +74,7 @@ class TicketController extends Controller
             'attachments' => $attachments ?: null,
         ]);
 
-        \App\Models\User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent']))->get()
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent']))->get()
             ->each(fn ($u) => UserNotification::send($u->id, 'تیکت جدید: '.$ticket->subject, $ticket->ticket_number, route('admin.tickets.show', $ticket), 'ticket'));
 
         return redirect()->route('dashboard.tickets.show', $ticket)->with('success', 'تیکت شما ثبت شد.');
@@ -82,9 +84,29 @@ class TicketController extends Controller
     {
         $this->authorize('view', $ticket);
         abort_if($ticket->user_id !== Auth::id(), 403);
-        $ticket->load(['messages.user', 'category', 'product', 'assignee']);
+        // Internal notes are excluded at the query level and never loaded for customers.
+        $ticket->load([
+            'messages' => fn ($q) => $q->where('is_internal_note', false)->with('user'),
+            'category', 'product', 'assignee',
+        ]);
 
         return view('customer.tickets.show', compact('ticket') + ['title' => 'تیکت '.$ticket->ticket_number]);
+    }
+
+    /** Download a customer-visible attachment. Internal-note attachments are never accessible. */
+    public function downloadAttachment(Ticket $ticket, int $messageId, int $index)
+    {
+        $this->authorize('view', $ticket);
+        abort_if($ticket->user_id !== Auth::id(), 403);
+        $message = $ticket->messages()->where('is_internal_note', false)->findOrFail($messageId);
+        $attachment = ($message->attachments ?? [])[$index] ?? null;
+        abort_unless(is_array($attachment) && ! empty($attachment['path']), 404);
+        $path = (string) $attachment['path'];
+        abort_if(str_contains($path, '..') || ! str_starts_with($path, 'attachments/'), 404);
+        abort_unless(Storage::disk('local')->exists($path), 404);
+        $name = preg_replace('/[\r\n"\/\\\\]/', '_', (string) ($attachment['name'] ?? 'attachment'));
+
+        return Storage::disk('local')->download($path, $name);
     }
 
     public function reply(Request $request, Ticket $ticket, MediaService $media)
@@ -109,10 +131,11 @@ class TicketController extends Controller
             }
         }
 
-        $ticket->messages()->create(['user_id' => Auth::id(), 'body' => $data['body'], 'attachments' => $attachments ?: null]);
+        // Customers can never create internal notes; is_internal_note is fixed server-side.
+        $ticket->messages()->create(['user_id' => Auth::id(), 'body' => $data['body'], 'is_internal_note' => false, 'attachments' => $attachments ?: null]);
         $ticket->update(['status' => 'open', 'last_reply_at' => now()]);
 
-        \App\Models\User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent']))->get()
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent']))->get()
             ->each(fn ($u) => UserNotification::send($u->id, 'پاسخ مشتری در تیکت: '.$ticket->subject, $ticket->ticket_number, route('admin.tickets.show', $ticket), 'ticket'));
 
         return back()->with('success', 'پاسخ شما ثبت شد.');

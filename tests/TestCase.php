@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -22,9 +23,9 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** Build a purchasable published software product for commerce tests. */
-    protected function makeProduct(array $attributes = []): \App\Models\Product
+    protected function makeProduct(array $attributes = []): Product
     {
-        return \App\Models\Product::create(array_merge([
+        return Product::create(array_merge([
             'name' => 'محصول آزمایشی',
             'slug' => 'test-product-'.uniqid(),
             'type' => 'software',

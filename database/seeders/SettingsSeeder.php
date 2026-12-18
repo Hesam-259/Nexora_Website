@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Setting;
 use App\Services\SettingsRepository;
 use Illuminate\Database\Seeder;
 
@@ -42,7 +43,7 @@ class SettingsSeeder extends Seeder
         ];
 
         foreach ($defaults as [$key, $value, $group]) {
-            if (! \App\Models\Setting::where('key', $key)->exists()) {
+            if (! Setting::where('key', $key)->exists()) {
                 $settings->set($key, $value, $group);
             }
         }

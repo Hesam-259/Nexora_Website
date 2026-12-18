@@ -115,13 +115,52 @@ class LicenseApiTest extends TestCase
             'file_name' => 'demo.zip', 'file_size' => 1024, 'is_latest' => true, 'released_at' => now(),
         ]);
 
-        $this->withToken($this->token)->getJson('/api/v1/products/versioned-product/latest-version?license_key='.$license->license_key)
+        $this->withToken($this->token)->postJson('/api/v1/products/versioned-product/latest-version', ['license_key' => $license->license_key])
             ->assertOk()->assertJson(['ok' => true, 'version' => '2.1.0']);
 
-        $this->withToken($this->token)->getJson('/api/v1/products/versioned-product/latest-version?license_key='.$otherLicense->license_key)
+        $this->withToken($this->token)->postJson('/api/v1/products/versioned-product/latest-version', ['license_key' => $otherLicense->license_key])
             ->assertForbidden();
 
-        $this->withToken($this->token)->getJson('/api/v1/products/unknown-product/latest-version?license_key='.$license->license_key)
+        $this->withToken($this->token)->postJson('/api/v1/products/unknown-product/latest-version', ['license_key' => $license->license_key])
             ->assertNotFound();
+
+        // GET with a license key in the query string is no longer accepted.
+        $this->withToken($this->token)->getJson('/api/v1/products/versioned-product/latest-version?license_key='.$license->license_key)
+            ->assertStatus(405);
+    }
+
+    public function test_tokens_with_insufficient_empty_expired_or_revoked_abilities_are_rejected(): void
+    {
+        $user = $this->makeUser();
+        $license = $this->makeLicense();
+        $plainLimited = 'limited-token-'.uniqid();
+        ApiToken::create([
+            'user_id' => $user->id, 'name' => 'limited', 'token_hash' => hash('sha256', $plainLimited),
+            'abilities' => ['licenses.validate'],
+        ]);
+        $plainEmpty = 'empty-token-'.uniqid();
+        ApiToken::create([
+            'user_id' => $user->id, 'name' => 'empty', 'token_hash' => hash('sha256', $plainEmpty), 'abilities' => [],
+        ]);
+        $plainExpired = 'expired-token-'.uniqid();
+        ApiToken::create([
+            'user_id' => $user->id, 'name' => 'expired', 'token_hash' => hash('sha256', $plainExpired),
+            'abilities' => ['*'], 'expires_at' => now()->subDay(),
+        ]);
+        $plainRevoked = 'revoked-token-'.uniqid();
+        ApiToken::create([
+            'user_id' => $user->id, 'name' => 'revoked', 'token_hash' => hash('sha256', $plainRevoked),
+            'abilities' => ['*'], 'revoked_at' => now(),
+        ]);
+
+        // Limited token can validate but cannot activate.
+        $this->withToken($plainLimited)->postJson('/api/v1/licenses/validate', ['license_key' => $license->license_key])->assertOk();
+        $this->withToken($plainLimited)->postJson('/api/v1/licenses/activate', ['license_key' => $license->license_key, 'device_id' => 'd1'])->assertForbidden();
+
+        // Empty abilities never grant unrestricted access.
+        $this->withToken($plainEmpty)->postJson('/api/v1/licenses/validate', ['license_key' => $license->license_key])->assertForbidden();
+        // Expired or revoked token -> 401.
+        $this->withToken($plainExpired)->postJson('/api/v1/licenses/validate', ['license_key' => $license->license_key])->assertUnauthorized();
+        $this->withToken($plainRevoked)->postJson('/api/v1/licenses/validate', ['license_key' => $license->license_key])->assertUnauthorized();
     }
 }

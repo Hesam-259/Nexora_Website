@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\Discount;
+use Illuminate\Database\Eloquent\Model;
 
 class DiscountController extends SimpleCrudController
 {
@@ -27,7 +28,7 @@ class DiscountController extends SimpleCrudController
         ];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         $data['code'] = strtoupper($data['code']);
         if ($data['type'] === 'percent' && $data['value'] > 100) {

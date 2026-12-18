@@ -40,6 +40,11 @@ Copy `.env.example` to `.env` and fill in:
 | `ZARINPAL_MERCHANT_ID` / `ZARINPAL_SANDBOX` | Set only when enabling Zarinpal |
 | `SMS_ENABLED` | `false` |
 | `RELEASES_DISK` | `local` (private storage) |
+| `RELEASE_ALLOWED_EXTENSIONS` | `zip,exe,msi,apk,dmg,deb,rpm` (remove formats you do not distribute) |
+| `INVENTORY_RESERVATION_HOURS` | Hours an unpaid order reserves physical stock (default `48`) |
+| `SHIPPING_FLAT_RATE` | Flat shipping cost in Toman. Leave empty for manual quote. |
+| `SHIPPING_FREE_ENABLED` | `false` by default; set `true` only if shipping is explicitly free |
+| `TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs behind a reverse proxy/CDN. Leave empty otherwise. Never `*`. |
 
 Do **not** set `ASSET_URL` on normal hosting (leave it empty) so asset URLs follow your domain. `ASSET_URL=/` is only a workaround for tunnel/preview proxies and is already set in the local `.env` of the development VM.
 
@@ -106,6 +111,20 @@ The app schedules a daily backup and model pruning. Add one cron job in cPanel:
 ```
 
 Ask your host for the PHP CLI path (`which php` via SSH, or "PHP CLI" in cPanel). If cron is not available, skip it and back up manually (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
+
+## 8.1 Production readiness check
+
+After configuration and before opening the site, run:
+
+```bash
+php artisan nexora:doctor
+```
+
+It reports dangerous settings (debug mode, http URL, insecure cookies, missing key, wildcard proxies, online payments without credentials) without printing secret values. Fix all `[ERROR]` items before go-live.
+
+## 8.2 Scheduled tasks
+
+The scheduler runs `nexora:expire` every 15 minutes (expires subscriptions/licenses and releases stock reservations for abandoned unpaid orders) and `nexora:backup --keep=14` daily. Keep the single cron entry from section 8; Laravel runs the sub-schedule.
 
 ## 9. HTTPS and headers
 

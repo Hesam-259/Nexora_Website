@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Services\HtmlSanitizer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Defines editable fields for every CMS section type.
@@ -184,7 +186,7 @@ class SectionSchema
                     $file = $request->file('content.'.$key);
                     $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
                     if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) && $file->getSize() <= 4096 * 1024) {
-                        $content[$key] = $file->storeAs('sections/'.date('Y/m'), \Illuminate\Support\Str::uuid().'.'.$ext, 'public');
+                        $content[$key] = $file->storeAs('sections/'.date('Y/m'), Str::uuid().'.'.$ext, 'public');
                     } else {
                         $content[$key] = $existing[$key] ?? '';
                     }
@@ -239,7 +241,7 @@ class SectionSchema
             }
         }
         if ($errors) {
-            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+            throw ValidationException::withMessages($errors);
         }
 
         return $content;

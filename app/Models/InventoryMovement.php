@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InventoryMovement extends Model
 {
-    protected $fillable = ['product_id', 'variant_id', 'type', 'quantity', 'reason', 'reference', 'user_id'];
+    protected $fillable = ['product_id', 'variant_id', 'type', 'quantity', 'stock_before', 'stock_after', 'reason', 'reference', 'user_id'];
 
     public function product(): BelongsTo
     {

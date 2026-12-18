@@ -11,6 +11,7 @@ use App\Models\ServiceRequest;
 use App\Models\Subscription;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Jalali;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -54,7 +55,7 @@ class DashboardController extends Controller
         $monthly = [];
         for ($i = 5; $i >= 0; $i--) {
             $m = now()->subMonths($i)->startOfMonth();
-            $monthly[$m->format('Y-m')] = ['label' => \App\Support\Jalali::monthName((int) \App\Support\Jalali::toJalali((int) $m->format('Y'), (int) $m->format('n'), 1)[1]), 'total' => 0];
+            $monthly[$m->format('Y-m')] = ['label' => Jalali::monthName((int) Jalali::toJalali((int) $m->format('Y'), (int) $m->format('n'), 1)[1]), 'total' => 0];
         }
         $paidForChart = Order::where('payment_status', 'paid')->whereNotNull('paid_at')->where('paid_at', '>=', now()->subMonths(5)->startOfMonth())->get(['total', 'paid_at']);
         foreach ($paidForChart as $o) {

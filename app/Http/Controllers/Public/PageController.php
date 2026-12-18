@@ -19,10 +19,10 @@ class PageController extends Controller
 
     public function show(Page $page)
     {
-        abort_unless(in_array($page->status, ['published', 'scheduled']) || auth()->user()?->hasPermission('content.manage'), 404);
-        if ($page->status === 'scheduled' && $page->published_at && $page->published_at->isFuture() && ! auth()->user()?->hasPermission('content.manage')) {
-            abort(404);
-        }
+        // Public pages must be genuinely published and due. Draft/scheduled pages are only
+        // visible through the protected admin preview route (admin.pages.preview).
+        $isPublic = $page->status === 'published' && ($page->published_at === null || $page->published_at->isPast());
+        abort_unless($isPublic, 404);
         if (in_array($page->slug, ['home', 'about', 'services', 'contact', 'faq'])) {
             return redirect($page->url);
         }

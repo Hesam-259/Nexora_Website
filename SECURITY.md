@@ -65,10 +65,26 @@ Send a private message to the site owner (contact details are configured in Admi
 - Review `/admin/audit` regularly and keep off-site backups.
 - Before enabling Zarinpal, test in sandbox and verify the callback URL in the merchant panel.
 
+## v0.2.0-rc.1 hardening notes
+
+- Customer ticket queries exclude `is_internal_note = 1` at the database level. Customers cannot set internal flags, and internal-note attachments return 404 through customer attachment routes.
+- Ticket attachments are stored on the private `local` disk and served only through authorized routes (`dashboard.tickets.attachment`, `admin.tickets.attachment`).
+- Products and users use soft deletes. Deleting a product archives/unpublishes it and keeps licenses, subscriptions and order history. Deleting a user anonymizes personal fields, revokes tokens/sessions and keeps financial and license history.
+- Refunds require a persisted `refunds` record with amount, reference, confirming staff id and timestamp. Digital entitlements are revoked on refund.
+- License keys are encrypted at rest (`enc:` + Laravel encryption) and looked up by SHA-256 hash. Audit logs mask full keys.
+- API tokens: every protected route declares an ability; empty or null abilities are denied; expired/revoked tokens return 401. Tokens are managed in Admin → API keys; the plaintext value is shown once.
+- `TRUSTED_PROXIES` accepts explicit IPs/CIDRs only; wildcard is ignored and no proxy is trusted by default.
+- SVG uploads are rejected. Release uploads are restricted to `RELEASE_ALLOWED_EXTENSIONS` and stored on the private disk with a SHA-256 checksum.
+- Public tracking pages show status/type/date only and no longer expose customer name, phone, quotes, appointments or internal history.
+- CSP adds `object-src 'none'` and `frame-src 'self'`. `script-src` still needs `'unsafe-inline'` and `'unsafe-eval'` for Alpine.js and the inline theme bootstrap; removing them requires a CSP build of Alpine.js and nonce/hash migration, which is not done yet.
+- `nexora:doctor` reports dangerous production settings without printing secrets.
+
 ## Known limitations / not verified
 
 - No real Zarinpal merchant account or SMS provider was available; Zarinpal code follows the documented REST v4 flow but has not completed a live payment. Do not enable online payments without a sandbox/live test.
-- Two-factor authentication fields exist in the schema but the 2FA flow is not implemented.
-- CSP `script-src` allows inline scripts and `eval` because Alpine.js and the theme-init script need them. If you harden further, move the theme bootstrap to a hashed or external file and self-host video embed wrappers; test the site after any CSP change.
-- `mysqldump`-based backup depends on `exec()` being allowed by the host; on locked-down shared hosting use the host's backup tool.
-- MySQL runtime was not exercised locally (no MySQL in the build VM); the automated test suite runs on SQLite. Migrations use standard Laravel schema builder and avoid SQLite-only SQL.
+- Two-factor authentication fields exist in the schema but the full TOTP flow is not implemented yet.
+- Optional email verification is not implemented; accounts are not blocked on unverified email. Do not claim verification emails are delivered until SMTP is configured and the workflow is enabled.
+- `mysqldump`-based backup depends on `proc_open()` and a `mysqldump` binary on the host; on locked-down shared hosting use the host's backup tool. Passwords are passed via environment variables, not argv.
+- Legacy plaintext license keys remain readable for compatibility and are encrypted when the model is next saved; a bulk re-encryption pass has not been run on production data.
+- MySQL runtime was not exercised locally (no MySQL in the build VM); the automated test suite runs on SQLite and CI includes a MySQL 8 job. Migrations use standard Laravel schema builder and avoid SQLite-only SQL.
+- Full browser visual QA was not run in the build VM; a Playwright workflow is provided in `.github/workflows/browser-qa.yml`.

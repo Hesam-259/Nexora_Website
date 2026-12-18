@@ -9,7 +9,7 @@ class ProductVersion extends Model
 {
     protected $fillable = [
         'product_id', 'version', 'channel', 'file_path', 'file_name', 'file_size', 'release_notes',
-        'system_requirements', 'is_latest', 'is_deprecated', 'downloads_count', 'released_at',
+        'system_requirements', 'is_latest', 'is_deprecated', 'downloads_count', 'released_at', 'checksum_sha256',
     ];
 
     protected function casts(): array

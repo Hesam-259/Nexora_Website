@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\Banner;
+use Illuminate\Database\Eloquent\Model;
 
 class BannerController extends SimpleCrudController
 {
@@ -28,7 +29,7 @@ class BannerController extends SimpleCrudController
         ];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         $data['sort_order'] = (int) ($data['sort_order'] ?? 0);
 

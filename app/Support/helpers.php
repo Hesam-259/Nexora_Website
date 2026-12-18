@@ -2,6 +2,7 @@
 
 use App\Services\SettingsRepository;
 use App\Support\Jalali;
+use Carbon\Carbon;
 
 if (! function_exists('setting')) {
     function setting(string $key, $default = null)
@@ -40,7 +41,7 @@ if (! function_exists('jalali')) {
     function jalali($date, string $pattern = 'Y/m/d'): string
     {
         if (is_string($date)) {
-            $date = \Carbon\Carbon::parse($date);
+            $date = Carbon::parse($date);
         }
 
         return Jalali::format($date, $pattern);
@@ -51,7 +52,7 @@ if (! function_exists('jalali_datetime')) {
     function jalali_datetime($date): string
     {
         if (is_string($date)) {
-            $date = \Carbon\Carbon::parse($date);
+            $date = Carbon::parse($date);
         }
 
         return Jalali::formatWithTime($date);

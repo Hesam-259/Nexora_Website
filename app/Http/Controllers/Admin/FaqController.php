@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Models\Faq;
 use App\Models\FaqCategory;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Model;
 
 class FaqController extends SimpleCrudController
 {
@@ -28,7 +29,7 @@ class FaqController extends SimpleCrudController
         $this->fields['answer']['help'] = 'ویرایشگر متن غنی: تگ‌های متنی و لینک مجاز هستند.';
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         $data['sort_order'] = (int) ($data['sort_order'] ?? 0);
 

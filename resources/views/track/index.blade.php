@@ -31,7 +31,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <p class="text-xs text-muted">{{ $result['type'] === 'feedback' ? 'بازخورد' : 'درخواست خدمات حضوری' }} — کد <bdi dir="ltr">{{ $result['model']->tracking_code }}</bdi></p>
-                            <h2 class="mt-1 text-xl font-extrabold">{{ $result['type'] === 'feedback' ? $result['model']->subject : 'درخواست خدمات حضوری برای '.$result['model']->name }}</h2>
+                            <h2 class="mt-1 text-xl font-extrabold">{{ $result['type'] === 'feedback' ? $result['model']->subject : 'درخواست خدمات حضوری' }}</h2>
                         </div>
                         <span class="badge badge-primary text-sm px-3 py-1">{{ $result['model']->status_label }}</span>
                     </div>
@@ -52,27 +52,8 @@
                             <div><dt class="text-muted text-xs">نوع سازمان</dt><dd class="font-medium mt-0.5">{{ $result['model']->organization_type_label }}</dd></div>
                             <div><dt class="text-muted text-xs">شهر</dt><dd class="font-medium mt-0.5">{{ $result['model']->city }}</dd></div>
                             <div><dt class="text-muted text-xs">تاریخ ثبت</dt><dd class="font-medium mt-0.5">{{ jalali_datetime($result['model']->created_at) }}</dd></div>
-                            @if($result['model']->quoted_amount !== null)
-                                <div><dt class="text-muted text-xs">برآورد هزینه</dt><dd class="font-medium mt-0.5">{{ toman($result['model']->quoted_amount) }}</dd></div>
-                            @endif
-                            @if($result['model']->scheduled_at)
-                                <div><dt class="text-muted text-xs">زمان‌بندی</dt><dd class="font-medium mt-0.5">{{ jalali_datetime($result['model']->scheduled_at) }}</dd></div>
-                            @endif
                         </dl>
-                        @if($result['model']->events->isNotEmpty())
-                            <div class="mt-5">
-                                <p class="text-sm font-bold mb-3">تاریخچه وضعیت</p>
-                                <ol class="relative border-s border-line ps-5 space-y-4">
-                                    @foreach($result['model']->events as $event)
-                                        <li class="relative">
-                                            <span class="absolute -start-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full" style="background: var(--primary);"></span>
-                                            <p class="text-xs text-muted">{{ jalali_datetime($event->created_at) }}</p>
-                                            <p class="text-sm mt-0.5">{{ $event->note ?: config('nexora.service_request_statuses.'.$event->status, $event->status) }}</p>
-                                        </li>
-                                    @endforeach
-                                </ol>
-                            </div>
-                        @endif
+                        <p class="mt-4 text-xs text-muted">برای حفظ حریم خصوصی، نام، شماره تماس، پیش‌فاکتور و جزئیات داخلی در صفحه عمومی نمایش داده نمی‌شود.</p>
                     @endif
                 </div>
             @endif

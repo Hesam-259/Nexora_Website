@@ -6,6 +6,7 @@ use App\Models\BlogCategory;
 use App\Models\BlogPost;
 use App\Models\Tag;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 
 class BlogPostController extends SimpleCrudController
 {
@@ -52,7 +53,7 @@ class BlogPostController extends SimpleCrudController
         return $data;
     }
 
-    protected function afterSave(Model $item, \Illuminate\Http\Request $request, array $data): void
+    protected function afterSave(Model $item, Request $request, array $data): void
     {
         if ($request->has('tags')) {
             $ids = [];

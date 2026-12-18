@@ -3,15 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\ProductCategory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 
 class ProductCategoryController extends SimpleCrudController
 {
     protected string $model = ProductCategory::class;
+
     protected string $route = 'categories';
+
     protected string $title = 'دسته‌بندی محصولات';
+
     protected string $permission = 'products.manage';
+
     protected array $searchable = ['name'];
+
     protected array $order = ['sort_order' => 'asc', 'id' => 'asc'];
+
     protected array $columns = ['name' => 'نام', 'slug' => 'نامک', 'products_count' => 'تعداد محصول', 'is_active' => 'وضعیت'];
 
     protected function fields(): array
@@ -38,7 +46,7 @@ class ProductCategoryController extends SimpleCrudController
         $this->with = [];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         if (empty($data['slug'])) {
             $data['slug'] = $this->uniqueSlug(ProductCategory::class, $data['name'], $item?->id);
@@ -48,7 +56,7 @@ class ProductCategoryController extends SimpleCrudController
         return $data;
     }
 
-    public function index(\Illuminate\Http\Request $request)
+    public function index(Request $request)
     {
         $this->authorizePermission();
         $query = ProductCategory::query()->withCount('products');

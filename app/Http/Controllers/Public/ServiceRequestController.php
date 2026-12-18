@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestEvent;
+use App\Models\User;
 use App\Models\UserNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -51,7 +52,7 @@ class ServiceRequestController extends Controller
         ]);
 
         do {
-            $code = 'SR-'.now()->format('ymd').'-'.strtoupper(Str::random(5));
+            $code = 'SR-'.now()->format('ymd').'-'.strtoupper(Str::random(16));
         } while (ServiceRequest::where('tracking_code', $code)->exists());
 
         $data['tracking_code'] = $code;
@@ -66,7 +67,7 @@ class ServiceRequestController extends Controller
             'created_at' => now(),
         ]);
 
-        \App\Models\User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent', 'sales_manager']))->get()
+        User::whereHas('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'administrator', 'support_agent', 'sales_manager']))->get()
             ->each(fn ($u) => UserNotification::send($u->id, 'درخواست خدمات حضوری جدید: '.$serviceRequest->name, $serviceRequest->city, route('admin.service-requests.show', $serviceRequest->id), 'service'));
 
         return redirect()->route('service-requests.thanks', $serviceRequest->tracking_code);

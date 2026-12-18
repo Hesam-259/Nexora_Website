@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVersion;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,7 @@ class DownloadController extends Controller
 
         // Products the customer can access: paid/free orders with download access, or active licenses, or free products.
         $ownedProductIds = $user->licenses()->where('status', 'active')->pluck('product_id')->unique();
-        $orderProductIds = \App\Models\OrderItem::whereHas('order', fn ($q) => $q->where('user_id', $user->id)->where('payment_status', 'paid'))
+        $orderProductIds = OrderItem::whereHas('order', fn ($q) => $q->where('user_id', $user->id)->where('payment_status', 'paid'))
             ->where('download_access', true)->whereNotNull('product_id')->pluck('product_id')->unique();
         $freeIds = Product::published()->where('price_type', 'free')->pluck('id');
 

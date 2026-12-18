@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\License;
-use App\Models\Subscription;
 use Illuminate\Support\Facades\Auth;
 
 class LicenseController extends Controller

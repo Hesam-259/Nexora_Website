@@ -7,7 +7,10 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
@@ -111,10 +114,33 @@ class UserController extends Controller
             return back()->with('error', 'فقط مدیر ارشد می‌تواند مدیر ارشد را حذف کند.');
         }
         $email = $user->email;
-        $user->delete();
-        AuditLogger::log('user.delete', 'حذف کاربر '.$email, $user);
+        // Soft-delete and anonymize personal fields. Orders, invoices, payments, licenses,
+        // subscriptions and tickets stay intact for accounting and support history.
+        DB::transaction(function () use ($user, $email) {
+            $user->forceFill([
+                'name' => 'کاربر حذف‌شده',
+                'email' => 'deleted-'.$user->id.'-'.Str::lower(Str::random(6)).'@invalid.local',
+                'phone' => null,
+                'city' => null,
+                'province' => null,
+                'postal_code' => null,
+                'address' => null,
+                'avatar' => null,
+                'status' => 'suspended',
+                'anonymized_at' => now(),
+                'remember_token' => null,
+            ])->save();
+            $user->addresses()->delete();
+            $user->wishlist()->delete();
+            $user->apiTokens()->update(['revoked_at' => now()]);
+            if (Schema::hasTable('sessions')) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+            $user->delete();
+            AuditLogger::log('user.delete', 'حذف نرم و ناشناس‌سازی کاربر '.$email.' (سوابق مالی حفظ شد)', $user);
+        });
 
-        return redirect()->route('admin.users.index')->with('success', 'کاربر حذف شد.');
+        return redirect()->route('admin.users.index')->with('success', 'حساب کاربر غیرفعال و ناشناس شد. سوابق سفارش، پرداخت و لایسنس حفظ شد.');
     }
 
     private function syncRoles(User $user, array $roleIds): void

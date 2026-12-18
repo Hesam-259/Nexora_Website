@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Route;
 
 class MenuItem extends Model
 {
@@ -27,7 +28,7 @@ class MenuItem extends Model
 
     public function getHrefAttribute(): string
     {
-        if ($this->route_name && \Illuminate\Support\Facades\Route::has($this->route_name)) {
+        if ($this->route_name && Route::has($this->route_name)) {
             return route($this->route_name);
         }
 

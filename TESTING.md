@@ -11,7 +11,7 @@ php artisan test
 - Environment: `phpunit.xml` sets `APP_ENV=testing`, `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`, array cache/session/mail. Each test class uses `RefreshDatabase` and seeds roles, settings, products, content and menus with `$this->seed()`.
 - No external services are needed: payments and SMS are disabled, mail is the `array` mailer, files use `Storage::fake('local')`.
 
-Last recorded local run: **46 passed, 229 assertions** (SQLite in-memory).
+Last recorded local run (v0.2.0-rc.1): **69 passed, 388 assertions** (SQLite in-memory). `vendor/bin/pint --test`, `composer validate --strict`, `composer audit`, `npm run build` and `npm audit` also pass locally. `phpunit.xml` contains a fixed test-only `APP_KEY` so CI can run without a `.env` file.
 
 ## What is covered
 
@@ -24,6 +24,11 @@ Last recorded local run: **46 passed, 229 assertions** (SQLite in-memory).
 | `tests/Feature/LicenseApiTest.php` | Bearer token required (401), validate valid/invalid, product mismatch, revoked/expired licenses, activation idempotence, device limit (422), deactivate frees a slot, latest-version endpoint requires a matching valid license |
 | `tests/Feature/SupportFlowTest.php` | Contact message stored + staff notified, honeypot spam discarded, guest feedback with tracking code, feedback validation, on-site service request + event + thanks page, ticket create, isolation between customers (403), owner reply, staff reply changes status and notifies, internal notes, profile and address update |
 | `tests/Feature/DownloadSecurityTest.php` | Guest redirected to login, customer without license 403, active license downloads with attachment header and increments counter, other customer 403, expired subscription 403, free product downloadable by any customer |
+| `tests/Feature/TicketPrivacyTest.php` | Internal notes hidden from customers, visible to staff, customer cannot set internal flag, attachment download authorization for customer/admin and internal attachment denial |
+| `tests/Feature/DataProtectionTest.php` | Product soft delete/restore preserves licenses/orders, user soft delete/anonymization preserves financial records, scheduled/draft pages and products hidden, SVG rejection, release extension restriction + checksum, audit logs hide full license keys, tracking privacy |
+| `tests/Feature/InventoryAndRefundTest.php` | Variant reservation/commit, overselling prevention, order state machine, movement before/after values, license count matches quantity, discount reservation/release/consumption, refund record + entitlement revocation, subscription/license sync and expiry, shipping configuration and digital bundles |
+| `tests/Feature/BackupCommandTest.php` | Backup fails when SQLite database is missing, successful archive contains a non-empty database entry |
+| `tests/Feature/DoctorCommandTest.php` | Dangerous production settings are reported as errors without exposing secrets |
 
 ## Manual and visual checks performed
 
@@ -35,7 +40,8 @@ Last recorded local run: **46 passed, 229 assertions** (SQLite in-memory).
 
 ## Not verified (honest limitations)
 
-- **MySQL runtime:** the build VM has no MySQL server; all automated and manual checks ran on SQLite. Migrations use standard Laravel schema APIs, but run `php artisan migrate --seed --force` against MySQL on staging before go-live.
+- **MySQL runtime:** the build VM has no MySQL server; all automated and manual checks ran on SQLite. `.github/workflows/ci.yml` includes a MySQL 8 service job (migrate/seed, rollback one step, migrate, tests). Run it on GitHub Actions or staging before go-live.
+- **Browser QA:** the Playwright script in `tests/Browser/qa.mjs` and `.github/workflows/browser-qa.yml` covers public pages, themes, mobile overflow and console/network errors, but it was not executed in this VM.
 - **Real payment gateway:** no Zarinpal merchant account/credentials were available. `ZarinpalGateway` implements the documented REST v4 request/verify calls and is unit-covered only indirectly (disabled paths); a live/sandbox payment has not been completed.
 - **SMS/email delivery:** SMS has only a `log` driver and is disabled; real SMTP delivery was not tested.
 - **File uploads through the browser:** media library, product images, ticket attachments and release files were verified by code paths and tests (Storage::fake for downloads), not by uploading large files in a browser.

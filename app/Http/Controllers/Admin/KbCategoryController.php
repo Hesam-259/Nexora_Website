@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\KbCategory;
+use Illuminate\Database\Eloquent\Model;
 
 class KbCategoryController extends SimpleCrudController
 {
@@ -22,7 +23,7 @@ class KbCategoryController extends SimpleCrudController
         ];
     }
 
-    protected function beforeSave(array $data, ?\Illuminate\Database\Eloquent\Model $item): array
+    protected function beforeSave(array $data, ?Model $item): array
     {
         if (empty($data['slug'])) {
             $data['slug'] = $this->uniqueSlug(KbCategory::class, $data['name'], $item?->id);

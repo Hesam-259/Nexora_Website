@@ -8,7 +8,6 @@ use App\Services\PaymentManager;
 use App\Services\SettingsRepository;
 use App\Services\SmsManager;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller

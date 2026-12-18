@@ -39,14 +39,22 @@ Blade + Alpine.js + Tailwind CSS 4 + Vite. No Node runtime in production.
   and only served through an authorized controller.
 - Never mark an order paid without verified payment evidence. Online gateways are disabled by default.
 - Never store secrets in code or docs. Integration credentials live in `.env` / settings (encrypted).
+- Products and users are soft-deleted; never add cascading hard deletes that could erase licenses, subscriptions, orders, invoices, payments or refunds.
+- Stock changes go through `InventoryService` (locks + reservations). Refund transitions go through `RefundService` (persisted refund record). Order state changes go through `OrderService::transition()`.
+- Internal ticket notes (`ticket_messages.is_internal_note`) must be excluded at the query level for customers. Ticket/feedback attachments are private and only served through authorized download routes.
+- API routes must declare the ability required by `api.token:<ability>`; empty token abilities never mean unrestricted.
+- License keys are encrypted at rest and looked up by `license_key_hash`; never log or put keys/tokens in query strings.
 - No fabricated testimonials, statistics, contact details or legal text. Placeholders are clearly editable.
 
 ## Commands (local VM uses static PHP at `~/.local/php/php`)
 - `php artisan migrate --seed` — build database and seed editable content.
 - `php artisan nexora:admin {email} {--name=} {--password=}` — create/promote an administrator securely.
+- `php artisan nexora:expire` — expire subscriptions/licenses and release abandoned stock reservations (scheduled every 15 minutes).
+- `php artisan nexora:doctor` — production readiness check; reports dangerous settings without printing secrets.
 - `npm run build` — production assets. `npm run dev` — Vite dev server.
 - `php artisan test` — run the test suite (SQLite in-memory).
-- `php artisan nexora:backup` — create a database + storage backup archive (see BACKUP-RESTORE.md).
+- `php artisan nexora:backup` — verified database + storage backup archive; fails when DB dump is incomplete (see BACKUP-RESTORE.md).
+- `scripts/build-release.sh <version>` — build source and production ZIPs locally.
 
 ## Rules for agents
 - Do not edit `vendor/` or `node_modules/`.

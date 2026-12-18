@@ -7,8 +7,8 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\AuditLogger;
+use App\Services\InventoryService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class InventoryController extends Controller
 {
@@ -25,7 +25,7 @@ class InventoryController extends Controller
         return view('admin.inventory.index', compact('products', 'movements') + ['title' => 'انبار و موجودی']);
     }
 
-    public function adjust(Request $request, Product $product)
+    public function adjust(Request $request, Product $product, InventoryService $inventory)
     {
         abort_unless(auth()->user()->hasPermission('inventory.manage'), 403);
         $data = $request->validate([
@@ -40,27 +40,12 @@ class InventoryController extends Controller
             $variant = ProductVariant::where('product_id', $product->id)->findOrFail($data['variant_id']);
         }
 
-        DB::transaction(function () use ($product, $variant, $data) {
-            if ($variant) {
-                $delta = $data['type'] === 'in' ? $data['quantity'] : ($data['type'] === 'out' ? -$data['quantity'] : $data['quantity'] - $variant->stock_quantity);
-                $variant->update(['stock_quantity' => $data['type'] === 'adjustment' ? $data['quantity'] : max(0, $variant->stock_quantity + $delta)]);
-                $deltaForLog = $data['type'] === 'adjustment' ? $data['quantity'] - ((int) $variant->getOriginal('stock_quantity')) : $delta;
-            } else {
-                $current = (int) ($product->stock_quantity ?? 0);
-                $new = $data['type'] === 'in' ? $current + $data['quantity'] : ($data['type'] === 'out' ? max(0, $current - $data['quantity']) : $data['quantity']);
-                $deltaForLog = $new - $current;
-                $product->update(['stock_quantity' => $new, 'track_stock' => true]);
-            }
-            InventoryMovement::create([
-                'product_id' => $product->id,
-                'variant_id' => $variant?->id,
-                'type' => $data['type'],
-                'quantity' => $data['type'] === 'out' ? -abs($deltaForLog) : $deltaForLog,
-                'reason' => $data['reason'],
-                'user_id' => auth()->id(),
-            ]);
-        });
-        AuditLogger::log('inventory.adjust', "تعدیل موجودی {$product->name} ({$data['type']} {$data['quantity']})", $product);
+        try {
+            $inventory->adjust($product, $variant, $data['type'], (int) $data['quantity'], $data['reason'], auth()->id());
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        AuditLogger::log('inventory.adjust', "تعدیل موجودی {$product->name}".($variant ? " ({$variant->name})" : '')." — {$data['type']} {$data['quantity']}", $product);
 
         return back()->with('success', 'موجودی به‌روزرسانی شد.');
     }

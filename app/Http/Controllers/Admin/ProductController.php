@@ -3,15 +3,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\License;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductImage;
 use App\Models\ProductPlan;
 use App\Models\ProductVariant;
 use App\Models\ProductVersion;
+use App\Models\Subscription;
 use App\Services\AuditLogger;
 use App\Services\HtmlSanitizer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -20,7 +24,7 @@ class ProductController extends Controller
     public function index(Request $request)
     {
         $this->authorizePerm('products.view');
-        $query = Product::with('category')->withCount('licenses');
+        $query = $request->get('trashed') ? Product::onlyTrashed()->with('category')->withCount('licenses') : Product::with('category')->withCount('licenses');
         if ($q = trim((string) $request->get('q'))) {
             $query->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('sku', 'like', "%{$q}%"));
         }
@@ -38,6 +42,7 @@ class ProductController extends Controller
     public function create()
     {
         $this->authorizePerm('products.manage');
+
         return $this->formView(null);
     }
 
@@ -63,6 +68,7 @@ class ProductController extends Controller
     public function edit(Product $product)
     {
         $this->authorizePerm('products.view');
+
         return $this->formView($product);
     }
 
@@ -89,10 +95,28 @@ class ProductController extends Controller
     {
         $this->authorizePerm('products.manage');
         $name = $product->name;
-        $product->delete();
-        AuditLogger::log('delete', 'حذف محصول: '.$name, $product);
+        // Products are never hard-deleted: orders, licenses and subscriptions keep their history.
+        $hasHistory = OrderItem::where('product_id', $product->id)->exists()
+            || License::where('product_id', $product->id)->exists()
+            || Subscription::where('product_id', $product->id)->exists();
+        DB::transaction(function () use ($product) {
+            $product->update(['status' => 'archived', 'is_active' => false, 'is_featured' => false]);
+            $product->delete();
+        });
+        AuditLogger::log('delete', ($hasHistory ? 'بایگانی و حذف نرم محصول دارای سابقه خرید: ' : 'حذف نرم محصول: ').$name, $product);
 
-        return redirect()->route('admin.products.index')->with('success', 'محصول حذف شد.');
+        return redirect()->route('admin.products.index')->with('success', 'محصول بایگانی و حذف شد. سوابق سفارش و لایسنس‌ها حفظ شدند.');
+    }
+
+    public function restore(int $id)
+    {
+        $this->authorizePerm('products.manage');
+        $product = Product::withTrashed()->findOrFail($id);
+        $product->restore();
+        $product->update(['status' => 'draft', 'is_active' => false]);
+        AuditLogger::log('restore', 'بازگردانی محصول بایگانی‌شده: '.$product->name, $product);
+
+        return redirect()->route('admin.products.edit', $product)->with('success', 'محصول بازگردانی شد و در وضعیت پیش‌نویس قرار گرفت.');
     }
 
     // ---- Images ----
@@ -117,6 +141,7 @@ class ProductController extends Controller
         abort_unless($image->product_id === $product->id, 404);
         Storage::disk('public')->delete($image->path);
         $image->delete();
+        AuditLogger::log('update', 'حذف تصویر محصول '.$product->name, $product);
 
         return back()->with('success', 'تصویر حذف شد.');
     }
@@ -166,7 +191,14 @@ class ProductController extends Controller
     {
         $this->authorizePerm('products.manage');
         abort_unless($plan->product_id === $product->id, 404);
+        if ($plan->orderItems()->exists()) {
+            $plan->update(['is_active' => false]);
+            AuditLogger::log('update', 'غیرفعال‌سازی طرح قیمت دارای سابقه سفارش '.$plan->name.' محصول '.$product->name, $product);
+
+            return back()->with('success', 'طرح قیمت دارای سابقه سفارش غیرفعال شد و حذف نشد.')->withFragment('plans');
+        }
         $plan->delete();
+        AuditLogger::log('update', 'حذف طرح قیمت '.$plan->name.' محصول '.$product->name, $product);
 
         return back()->with('success', 'طرح قیمت حذف شد.')->withFragment('plans');
     }
@@ -192,7 +224,7 @@ class ProductController extends Controller
                 $attributes[] = trim($parts[0]);
             }
         }
-        $product->variants()->create([
+        $variant = $variant = $product->variants()->create([
             'name' => $data['name'],
             'sku' => $data['sku'] ?? null,
             'price' => $data['price'] ?? null,
@@ -200,6 +232,7 @@ class ProductController extends Controller
             'attributes' => $attributes ?: null,
             'is_active' => $request->boolean('is_active', true),
         ]);
+        AuditLogger::log('update', 'افزودن تنوع '.$variant->name.' به محصول '.$product->name, $variant);
 
         return back()->with('success', 'تنوع محصول اضافه شد.')->withFragment('variants');
     }
@@ -208,7 +241,14 @@ class ProductController extends Controller
     {
         $this->authorizePerm('products.manage');
         abort_unless($variant->product_id === $product->id, 404);
+        if (OrderItem::where('variant_id', $variant->id)->exists()) {
+            $variant->update(['is_active' => false]);
+            AuditLogger::log('update', 'غیرفعال‌سازی تنوع دارای سابقه سفارش '.$variant->name.' محصول '.$product->name, $variant);
+
+            return back()->with('success', 'تنوع دارای سابقه سفارش غیرفعال شد و حذف نشد.')->withFragment('variants');
+        }
         $variant->delete();
+        AuditLogger::log('update', 'حذف تنوع '.$variant->name.' از محصول '.$product->name, $variant);
 
         return back()->with('success', 'تنوع حذف شد.')->withFragment('variants');
     }
@@ -232,12 +272,22 @@ class ProductController extends Controller
         $path = null;
         $fileName = null;
         $size = 0;
+        $checksum = null;
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $safe = Str::slug($product->slug).'-'.$data['version'].'-'.Str::random(6).'.'.strtolower($file->getClientOriginalExtension() ?: 'zip');
+            $ext = strtolower($file->getClientOriginalExtension() ?: '');
+            $allowed = array_map('strtolower', (array) config('nexora.releases.allowed_extensions', []));
+            if (! in_array($ext, $allowed, true)) {
+                return back()->withInput()->withErrors(['file' => 'پسوند فایل مجاز نیست. فرمت‌های مجاز: '.implode(', ', $allowed)])->withFragment('versions');
+            }
+            $safe = Str::slug($product->slug).'-'.preg_replace('/[^A-Za-z0-9._-]/', '-', $data['version']).'-'.Str::random(6).'.'.$ext;
             $path = $file->storeAs('releases/'.$product->id, $safe, config('nexora.releases.disk', 'local'));
-            $fileName = $file->getClientOriginalName();
+            if (! $path) {
+                return back()->withInput()->withErrors(['file' => 'ذخیره فایل نسخه ناموفق بود.'])->withFragment('versions');
+            }
+            $fileName = preg_replace('/[\r\n"\/\\\\]/', '_', $file->getClientOriginalName());
             $size = $file->getSize();
+            $checksum = hash_file('sha256', $file->getRealPath());
         }
         if ($request->boolean('is_latest')) {
             $product->versions()->update(['is_latest' => false]);
@@ -251,6 +301,7 @@ class ProductController extends Controller
             'release_notes' => app(HtmlSanitizer::class)->clean($data['release_notes'] ?? ''),
             'system_requirements' => $data['system_requirements'] ?? null,
             'is_latest' => $request->boolean('is_latest'),
+            'checksum_sha256' => $checksum,
             'released_at' => $data['released_at'] ?? now(),
         ]);
         AuditLogger::log('update', 'افزودن نسخه '.$data['version'].' برای '.$product->name, $product);
@@ -280,6 +331,7 @@ class ProductController extends Controller
             Storage::disk(config('nexora.releases.disk', 'local'))->delete($version->file_path);
         }
         $version->delete();
+        AuditLogger::log('update', 'حذف نسخه '.$version->version.' محصول '.$product->name, $product);
 
         return back()->with('success', 'نسخه حذف شد.')->withFragment('versions');
     }
@@ -342,6 +394,8 @@ class ProductController extends Controller
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'related_ids' => ['nullable', 'array'],
             'related_ids.*' => ['integer', 'exists:products,id'],
+            'shipping_requirement' => ['nullable', 'in:auto,yes,no'],
+            'is_returnable' => ['nullable', 'boolean'],
         ], [], [
             'name' => 'نام محصول', 'type' => 'نوع محصول', 'price_type' => 'مدل قیمت‌گذاری', 'price' => 'قیمت',
             'status' => 'وضعیت', 'slug' => 'نامک', 'sku' => 'کد کالا',
@@ -405,6 +459,12 @@ class ProductController extends Controller
             'meta_description' => $data['meta_description'] ?? null,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'published_at' => $data['published_at'] ?? null,
+            'fulfillment_requires_shipping' => match ($data['shipping_requirement'] ?? 'auto') {
+                'yes' => true,
+                'no' => false,
+                default => null,
+            },
+            'is_returnable' => $request->has('is_returnable') ? $request->boolean('is_returnable') : true,
         ];
 
         if ($relatedIds !== null) {
