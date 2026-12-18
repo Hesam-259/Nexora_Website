@@ -11,7 +11,7 @@ php artisan test
 - Environment: `phpunit.xml` sets `APP_ENV=testing`, `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`, array cache/session/mail. Each test class uses `RefreshDatabase` and seeds roles, settings, products, content and menus with `$this->seed()`.
 - No external services are needed: payments and SMS are disabled, mail is the `array` mailer, files use `Storage::fake('local')`.
 
-Last recorded local run (v0.2.0-rc.1): **69 passed, 388 assertions** (SQLite in-memory). `vendor/bin/pint --test`, `composer validate --strict`, `composer audit`, `npm run build` and `npm audit` also pass locally. `phpunit.xml` contains a fixed test-only `APP_KEY` so CI can run without a `.env` file.
+Last recorded local runs (v0.2.0-rc.2): **69 passed, 388 assertions** on SQLite in-memory and on MariaDB 10.11.11. GitHub Actions CI (SQLite + MySQL 8) passed on commit `8a1bb50`. `vendor/bin/pint --test`, `composer validate --strict`, `composer audit`, `npm run build` and `npm audit` also pass locally. `phpunit.xml` contains a fixed test-only `APP_KEY` so CI can run without a `.env` file.
 
 ## What is covered
 
@@ -40,8 +40,8 @@ Last recorded local run (v0.2.0-rc.1): **69 passed, 388 assertions** (SQLite in-
 
 ## Not verified (honest limitations)
 
-- **MySQL runtime:** the build VM has no MySQL server; all automated and manual checks ran on SQLite. `.github/workflows/ci.yml` includes a MySQL 8 service job (migrate/seed, rollback one step, migrate, tests). Run it on GitHub Actions or staging before go-live.
-- **Browser QA:** the Playwright script in `tests/Browser/qa.mjs` and `.github/workflows/browser-qa.yml` covers public pages, themes, mobile overflow and console/network errors, but it was not executed in this VM.
+- **MySQL runtime:** verified in two ways: a local MariaDB 10.11.11 server (migrate/seed, rollback one step, migrate, full PHPUnit suite: 69 passed / 388 assertions) and the GitHub Actions MySQL 8 service job (passed on commit `8a1bb50`).
+- **Browser QA:** the Playwright script in `tests/Browser/qa.mjs` and `.github/workflows/browser-qa.yml` ran successfully in GitHub Actions on commit `8a1bb50` (public pages, theme switch, 390px overflow check, console/network error capture). Its screenshots are an Actions artifact; they were not manually reviewed in this VM, and admin screens plus every listed viewport still need manual visual review.
 - **Real payment gateway:** no Zarinpal merchant account/credentials were available. `ZarinpalGateway` implements the documented REST v4 request/verify calls and is unit-covered only indirectly (disabled paths); a live/sandbox payment has not been completed.
 - **SMS/email delivery:** SMS has only a `log` driver and is disabled; real SMTP delivery was not tested.
 - **File uploads through the browser:** media library, product images, ticket attachments and release files were verified by code paths and tests (Storage::fake for downloads), not by uploading large files in a browser.

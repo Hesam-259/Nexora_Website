@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.0-rc.2 — 2026-12-18 (CI-verified release)
+
+- 69 tests / 388 assertions pass on SQLite, MariaDB 10.11.11 and MySQL 8 (CI).
+- Composer platform pinned to PHP 8.2.37; lock file regenerated so PHP 8.2 hosts install Symfony/Laravel packages cleanly.
+- Hardening migration rollback fixed for MySQL/SQLite: dedicated `user_id` indexes restored before dropping unique constraints; `users.anonymized_at` removed in `down()`.
+- CI builds Vite assets before PHP tests and runs PHPUnit directly; Browser QA and Release Packages workflows pass.
+- Backup command tests no longer use `RefreshDatabase`, so they run on any configured database driver.
+- Source ZIP, production ZIP (with `vendor --no-dev` and compiled assets) and `SHA256SUMS.txt` published as prerelease assets.
+
 ## v0.2.0-rc.1 — 2026-12-18 (security, data protection and commerce hardening)
 
 ### Security

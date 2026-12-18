@@ -3,7 +3,7 @@
 # Usage: scripts/build-release.sh v0.2.0-rc.1
 set -euo pipefail
 
-VERSION="${1:-v0.2.0-rc.1}"
+VERSION="${1:-v0.2.0-rc.2}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 

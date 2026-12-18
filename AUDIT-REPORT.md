@@ -69,5 +69,11 @@ Base commit: `d73f6f6728339136d47f0dd878c88d40ecb0a28c`
 | `npm run build` | success |
 | `npm audit` | 0 vulnerabilities |
 | `php artisan migrate:fresh --seed --force` | success on SQLite |
+| MariaDB 10.11.11 local server | `migrate:fresh --seed`, `migrate:rollback --step=1`, `migrate` pass; `vendor/bin/phpunit` 69 passed / 388 assertions |
+| GitHub Actions CI | success on commit `8a1bb50` (PHP 8.2 SQLite, PHP 8.3 MySQL 8, frontend build/audit) |
+| GitHub Actions Browser QA | success (Playwright smoke, theme switch, 390px mobile overflow, console/network capture); screenshots saved as workflow artifact |
+| GitHub Actions Release packages | success; source ZIP, production ZIP and SHA256SUMS published |
 
-Not executed here: MySQL 8/MariaDB runtime, real browser QA, live payment/SMS/email, mysqldump-based backup, two-factor authentication, optional email verification. These remain documented limitations; CI contains MySQL and frontend jobs, and release packaging is automated by GitHub Actions.
+CI also found and we fixed: the lock file required PHP 8.4 (Symfony 8) despite the PHP 8.2 target; @vite views needed a built manifest before PHP tests; MySQL rollback failed while dropping an index used by a foreign key; `users.anonymized_at` was not removed in `down()`; backup tests wrongly used `RefreshDatabase`.
+
+Not executed: real payment gateway/SMS/SMTP delivery, `mysqldump` backup against a live host, two-factor authentication, optional email verification. Manual screenshot review and broad theme/responsive visual inspection across all admin screens remain open. These are documented limitations.

@@ -26,9 +26,16 @@ Production: **MySQL 8 / MariaDB 10.6+** with `utf8mb4` / `utf8mb4_unicode_ci`. L
 | `2026_01_01_000005_create_commerce_tables.php` | `carts`, `cart_items`, `discounts`, `orders`, `order_items`, `payments`, `invoices`, `inventory_movements`, `shipments`, `return_requests` |
 | `2026_01_01_000006_create_licensing_tables.php` | `licenses`, `license_activations`, `subscriptions` |
 | `2026_01_01_000007_create_support_tables.php` | `ticket_categories`, `tickets`, `ticket_messages`, `feedbacks`, `contact_messages`, `service_requests`, `service_request_events` |
-| `2026_12_18_000001_add_hardening_columns_and_tables.php` | Soft deletes for products/users, `fulfillment_requires_shipping`, `is_returnable`, encrypted license key column + `license_key_hash` backfill, cart unique indexes, order shipping method/idempotency, inventory movement before/after, release checksum, API token revocation, new `inventory_reservations`, `discount_reservations`, `refunds` tables |
+| `2026_12_18_000001_add_hardening_columns_and_tables.php` | Soft deletes for products/users, `fulfillment_requires_shipping`, `is_returnable`, encrypted license key column + `license_key_hash` backfill, cart unique indexes, order shipping method/idempotency, inventory movement before/after, release checksum, API token revocation, new `inventory_reservations`, `discount_reservations`, `refunds` tables. Rollback verified on SQLite, MariaDB 10.11.11 and MySQL 8 CI: restores a dedicated `user_id` index before dropping unique constraints, and removes `users.anonymized_at`. |
 
 Laravel's default `password_reset_tokens` and `sessions` tables are also migrated (session driver = database).
+
+## Database verification
+
+- SQLite: `migrate:fresh --seed`, rollback of the hardening migration, re-migrate, and the full test suite pass.
+- MariaDB 10.11.11 (local Linux binary, port 3307): the same migration cycle and 69 tests (388 assertions) pass.
+- MySQL 8.0: GitHub Actions CI service runs the same migration/rollback/test cycle and passes on commit `8a1bb50`.
+- `composer.json` pins the Composer platform PHP to 8.2.37 so the lock file stays installable on shared hosts running PHP 8.2 (no Symfony 8 / PHP 8.4-only packages).
 
 ## Table reference (key columns)
 

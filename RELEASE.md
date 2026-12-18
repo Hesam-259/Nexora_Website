@@ -20,12 +20,14 @@ This file explains the two release archives and how to build/publish them.
 4. Generates `SHA256SUMS.txt`.
 5. Uploads all files to a GitHub Release using `GITHUB_TOKEN`.
 
-Example manual run: version `v0.2.0-rc.1`, prerelease `true`.
+Example manual run: version `v0.2.0-rc.2`, prerelease `true`.
+
+Current published prerelease: [v0.2.0-rc.2](https://github.com/Hesam-259/Nexora_Website/releases/tag/v0.2.0-rc.2). (An earlier `v0.2.0-rc.1` prerelease was built before the final CI and migration-rollback fixes.)
 
 ## Local build for verification
 
 ```bash
-scripts/build-release.sh v0.2.0-rc.1
+scripts/build-release.sh v0.2.0-rc.2
 ```
 
 ## Production archive installation (summary)
@@ -40,4 +42,4 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the complete beginner guide.
 
 ## Verification note
 
-The production archive is checked structurally (vendor autoload, compiled manifest, required files, no forbidden secrets/data). In this VM the ZIP was built and inspected locally; installing it on a real MySQL host and running browser QA remains an open item listed in `TODO.md`.
+The production archive is checked structurally in CI (vendor autoload, compiled manifest, required files, no forbidden secrets/data). The production archive was also extracted locally, configured, and verified with `key:generate`, `migrate:fresh --seed`, `route:list` (241 routes) and `nexora:doctor`. Manual screenshot review across every admin page and viewport remains open in `TODO.md`.
