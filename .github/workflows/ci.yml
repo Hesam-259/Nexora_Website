@@ -87,15 +87,17 @@ jobs:
           DB_USERNAME: nexora
           DB_PASSWORD: secret
         run: |
-          php artisan migrate:fresh --seed --force
-          php artisan migrate:rollback --step=1 --force
-          php artisan migrate --force
           set +e
-          vendor/bin/phpunit > phpunit.log 2>&1
+          {
+            php artisan migrate:fresh --seed --force
+            php artisan migrate:rollback --step=1 --force
+            php artisan migrate --force
+            vendor/bin/phpunit
+          } > mysql.log 2>&1
           status=$?
-          cat phpunit.log
+          cat mysql.log
           if [ $status -ne 0 ]; then
-            tail -n 30 phpunit.log | while IFS= read -r line; do echo "::error::$line"; done
+            tail -n 60 mysql.log | while IFS= read -r line; do echo "::error::$line"; done
             exit $status
           fi
       - name: Production readiness check (non-blocking informational)
