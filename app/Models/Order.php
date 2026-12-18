@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Order extends Model
+{
+    protected $fillable = [
+        'order_number', 'user_id', 'status', 'payment_status', 'subtotal', 'discount_total',
+        'shipping_total', 'total', 'discount_code', 'customer_note', 'admin_note', 'billing_name',
+        'billing_email', 'billing_phone', 'shipping_address', 'requires_shipping', 'placed_at',
+        'paid_at', 'completed_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'shipping_address' => 'array',
+            'requires_shipping' => 'boolean',
+            'placed_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(Shipment::class);
+    }
+
+    public function returnRequests(): HasMany
+    {
+        return $this->hasMany(ReturnRequest::class);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return config('nexora.order_statuses.'.$this->status, $this->status);
+    }
+
+    public function getPaymentStatusLabelAttribute(): string
+    {
+        return match ($this->payment_status) {
+            'paid' => 'پرداخت‌شده',
+            'pending' => 'در انتظار پرداخت',
+            'refunded' => 'بازپرداخت‌شده',
+            default => 'پرداخت‌نشده',
+        };
+    }
+
+    public function getIsPaidAttribute(): bool
+    {
+        return $this->payment_status === 'paid';
+    }
+}

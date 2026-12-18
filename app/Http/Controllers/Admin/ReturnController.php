@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\ReturnRequest;
+use App\Models\UserNotification;
+use App\Services\AuditLogger;
+use Illuminate\Http\Request;
+
+class ReturnController extends Controller
+{
+    public function index(Request $request)
+    {
+        abort_unless(auth()->user()->hasPermission('orders.view'), 403);
+        $query = ReturnRequest::with(['order', 'user']);
+        if ($status = $request->get('status')) {
+            $query->where('status', $status);
+        }
+        $returns = $query->latest()->paginate(15)->withQueryString();
+
+        return view('admin.returns.index', compact('returns') + ['title' => 'بازگشت کالا و گارانتی']);
+    }
+
+    public function update(Request $request, ReturnRequest $return)
+    {
+        abort_unless(auth()->user()->hasPermission('orders.manage'), 403);
+        $data = $request->validate([
+            'status' => ['required', 'in:requested,approved,rejected,received,refunded'],
+            'admin_note' => ['nullable', 'string', 'max:2000'],
+            'refund_amount' => ['nullable', 'integer', 'min:0'],
+        ], [], ['status' => 'وضعیت']);
+        $return->update($data);
+        if ($data['status'] === 'refunded') {
+            $return->order->update(['payment_status' => 'refunded', 'status' => 'refunded']);
+        }
+        AuditLogger::log('order.return', 'به‌روزرسانی درخواست بازگشت #'.$return->id.' به '.$data['status'], $return);
+        UserNotification::send($return->user_id, 'به‌روزرسانی درخواست بازگشت سفارش '.$return->order->order_number, null, route('dashboard.orders.show', $return->order_id), 'order');
+
+        return back()->with('success', 'درخواست بازگشت به‌روزرسانی شد.');
+    }
+}

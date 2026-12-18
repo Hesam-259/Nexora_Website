@@ -1,0 +1,103 @@
+# Backup and Restore — Nexora
+
+## What must be backed up
+
+1. **Database** (MySQL on production): all tables. This holds orders, users, licenses, tickets, pages/sections, settings.
+2. **Storage files:**
+   - `storage/app/public/` — media library, product images, CMS section images, avatars, OG images (reachable via the `public/storage` link).
+   - `storage/app/private/` — software release files (downloads), private attachments.
+3. **`.env`** (kept separately and securely — contains `APP_KEY` and credentials; without `APP_KEY`, encrypted data and sessions cannot be decrypted).
+
+Code can be redeployed from the repository/build; uploads and database cannot be recreated.
+
+## Automated backup command
+
+```bash
+php artisan nexora:backup --keep=14
+```
+
+What it does:
+
+- Creates `storage/app/backups/nexora-backup-YYYYMMDD-HHMMSS.zip`.
+- MySQL: runs `mysqldump --single-transaction --routines --triggers` and adds `database.sql` to the archive.
+- SQLite (local development): adds `database.sqlite` to the archive.
+- Adds all files from `storage/app/public` and `storage/app/private`.
+- Deletes old archives beyond `--keep` (default 14).
+- If `mysqldump` is unavailable or `exec()` is disabled, it prints a warning and the archive contains storage files only — use the hosting panel's database backup in that case.
+
+The command is scheduled daily at 03:00 in `routes/console.php` when the Laravel scheduler cron is configured:
+
+```
+* * * * * cd /home/USER/nexora && php artisan schedule:run >> /dev/null 2>&1
+```
+
+> Backups stored inside `storage/app/backups` are **not** in the git repository and are not web-accessible. Copy them off the server regularly (see below).
+
+## Off-site copies (recommended)
+
+- **cPanel / DirectAdmin:** use *Backup Wizard* or *Backup → Download a Full Account Backup* or *Backup MySQL Databases* regularly (host-side scheduled backups).
+- Download the newest `storage/app/backups/*.zip` with SFTP at least weekly and keep copies on another machine/cloud drive.
+- Keep `.env` in a password manager, not in the same archive as the database if the archive is stored somewhere shared.
+- Before every deployment or upgrade, run `php artisan nexora:backup` and also take a database snapshot from the hosting panel.
+
+## Restore procedure
+
+### 1. Put the site in maintenance mode (optional but recommended)
+
+```bash
+php artisan down
+```
+
+### 2. Restore the database
+
+**From a cPanel/phpMyAdmin SQL dump:**
+
+1. Create an empty database and user (or reuse the existing ones).
+2. Import the `.sql` file in phpMyAdmin (or `mysql -u user -p dbname < database.sql`).
+3. If the database name/user differ from the old ones, update `DB_*` in `.env`.
+
+**From a `nexora:backup` archive:**
+
+1. Extract `database.sql` (or `database.sqlite` for SQLite local restore) from the zip.
+2. Import it with phpMyAdmin/`mysql` (or copy `database.sqlite` to `database/database.sqlite` locally).
+
+### 3. Restore storage files
+
+Extract the archive and copy:
+
+- `app/public/*` → `storage/app/public/`
+- `app/private/*` → `storage/app/private/`
+
+Then ensure permissions (`775` directories / `664` files) and re-create the storage link if needed:
+
+```bash
+php artisan storage:link
+```
+
+If the host does not support symlinks, copy the contents of `storage/app/public` into `public/storage` instead.
+
+### 4. Restore `.env` if needed and clear caches
+
+```bash
+php artisan optimize:clear
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+### 5. Verify
+
+- Open `/` and `/products`.
+- Log in as an admin and check `/admin/orders`, `/admin/licenses`, `/admin/media`.
+- Check that a media image URL (`/storage/...`) loads and a licensed download from the customer portal works.
+- Check `storage/logs/laravel-*.log` for errors, then bring the site back: `php artisan up`.
+
+## Test restores periodically
+
+At least once before launch and after major changes, restore a backup into a staging database/folder and verify the checks above. A backup that has never been restored is not proven.
+
+## Notes
+
+- License keys and payment records live in the database; restoring an older database will lose orders, licenses and tickets created after that backup. Coordinate with customers if necessary.
+- Never commit backups, dumps, `.env` or uploaded private files to git (they are in `.gitignore`).
+- In this build VM, `mysqldump` is not available and only SQLite is used; the MySQL dump path has not been exercised here.
