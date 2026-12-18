@@ -58,7 +58,7 @@ jobs:
         run: vendor/bin/pint --test
       - name: Feature tests (SQLite)
         if: matrix.db == 'sqlite'
-        run: php artisan test
+        run: vendor/bin/phpunit
       - name: Migrations and tests (MySQL 8)
         if: matrix.db == 'mysql'
         env:
@@ -74,7 +74,7 @@ jobs:
           php artisan migrate:fresh --seed --force
           php artisan migrate:rollback --step=1 --force
           php artisan migrate --force
-          php artisan test
+          vendor/bin/phpunit
       - name: Production readiness check (non-blocking informational)
         run: php artisan nexora:doctor || true
 
