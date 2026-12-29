@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\AuditLogger;
+use App\Services\TotpService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+
+class SecurityController extends Controller
+{
+    public function show(Request $request, TotpService $totp)
+    {
+        $user = $request->user();
+        $otpauthUrl = null;
+        if (! $user->two_factor_enabled && ! empty($user->two_factor_secret)) {
+            $otpauthUrl = $totp->otpauthUrl((string) $user->two_factor_secret, (string) $user->email);
+        }
+
+        return view('admin.security.show', [
+            'user' => $user,
+            'otpauthUrl' => $otpauthUrl,
+            'title' => 'امنیت حساب مدیر',
+        ]);
+    }
+
+    public function start(Request $request, TotpService $totp)
+    {
+        $user = $request->user();
+        if ($user->two_factor_enabled) {
+            return back()->with('error', 'تأیید دومرحله‌ای از قبل فعال است.');
+        }
+        $user->forceFill([
+            'two_factor_secret' => $totp->generateSecret(),
+            'two_factor_enabled' => false,
+            'two_factor_confirmed_at' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_last_timestep' => null,
+        ])->save();
+        AuditLogger::log('security.2fa.start', 'شروع فعال‌سازی تأیید دومرحله‌ای', $user);
+
+        return back()->with('success', 'کلید محرمانه ایجاد شد. آن را در برنامه احراز هویت ثبت کنید و کد ۶ رقمی را تأیید کنید.');
+    }
+
+    public function confirm(Request $request, TotpService $totp)
+    {
+        $user = $request->user();
+        if ($user->two_factor_enabled || empty($user->two_factor_secret)) {
+            return back()->with('error', 'ابتدا فرایند فعال‌سازی را شروع کنید.');
+        }
+        $data = $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'کد ۶ رقمی']);
+        $timestep = $totp->verify((string) $user->two_factor_secret, $data['code']);
+        if ($timestep === null) {
+            return back()->withErrors(['code' => 'کد واردشده معتبر نیست. ساعت دستگاه را بررسی کنید و دوباره تلاش کنید.']);
+        }
+
+        $plainCodes = $totp->generateRecoveryCodes();
+        $user->forceFill([
+            'two_factor_enabled' => true,
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_timestep' => $timestep,
+            'two_factor_recovery_codes' => $totp->hashRecoveryCodes($plainCodes),
+        ])->save();
+        AuditLogger::log('security.2fa.enable', 'فعال‌سازی تأیید دومرحله‌ای', $user);
+        $request->session()->flash('two_factor_recovery_codes', $plainCodes);
+
+        return redirect()->route('admin.security.show')->with('success', 'تأیید دومرحله‌ای فعال شد. کدهای بازیابی را در جای امن نگه دارید؛ این کدها فقط یک بار نمایش داده می‌شوند.');
+    }
+
+    public function disable(Request $request, TotpService $totp)
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'password' => ['required', 'current_password'],
+            'code' => ['required', 'string', 'max:50'],
+        ], [], ['password' => 'رمز عبور', 'code' => 'کد تأیید']);
+        if (! Hash::check($data['password'], $user->password)) {
+            return back()->withErrors(['password' => 'رمز عبور نادرست است.']);
+        }
+        $valid = $totp->verify((string) $user->two_factor_secret, $data['code']) !== null;
+        if (! $valid) {
+            $hash = $totp->hashRecoveryCode($data['code']);
+            foreach ((array) ($user->two_factor_recovery_codes ?? []) as $stored) {
+                if (is_string($stored) && hash_equals($stored, $hash)) {
+                    $valid = true;
+                    break;
+                }
+            }
+        }
+        if (! $valid) {
+            return back()->withErrors(['code' => 'کد تأیید یا کد بازیابی نامعتبر است.']);
+        }
+        $user->forceFill([
+            'two_factor_enabled' => false,
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_last_timestep' => null,
+        ])->save();
+        AuditLogger::log('security.2fa.disable', 'غیرفعال‌سازی تأیید دومرحله‌ای', $user);
+
+        return back()->with('success', 'تأیید دومرحله‌ای غیرفعال شد.');
+    }
+}

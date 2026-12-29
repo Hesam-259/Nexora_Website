@@ -31,3 +31,5 @@ Thumbs.db
 !/storage/app/public/.gitignore
 
 /storage/app/backups
+/dist
+/qa-screenshots

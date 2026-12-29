@@ -32,6 +32,11 @@ return new class extends Migration
             }
         });
 
+        // Legacy databases could contain duplicate carts because the old schema had no unique
+        // constraints. Merge their items into the oldest cart before adding unique indexes so
+        // no customer cart data is lost.
+        $this->reconcileDuplicateCarts();
+
         Schema::table('carts', function (Blueprint $table) {
             $table->unique('user_id');
             $table->unique('session_id');
@@ -92,6 +97,66 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
         });
+    }
+
+    /**
+     * Merge duplicate carts for the same non-null owner key (user_id or session_id).
+     * The oldest cart is kept; items are matched by product/plan/variant and quantities
+     * are summed up to the documented cart cap of 100.
+     */
+    private function reconcileDuplicateCarts(): void
+    {
+        foreach (['user_id', 'session_id'] as $column) {
+            $groups = DB::table('carts')
+                ->select($column, DB::raw('MIN(id) as keep_id'), DB::raw('COUNT(*) as cart_count'))
+                ->whereNotNull($column)
+                ->groupBy($column)
+                ->havingRaw('COUNT(*) > 1')
+                ->orderBy($column)
+                ->get();
+
+            foreach ($groups as $group) {
+                $owner = $group->{$column};
+                $keepId = (int) $group->keep_id;
+                $duplicateIds = DB::table('carts')->where($column, $owner)->where('id', '!=', $keepId)->orderBy('id')->pluck('id');
+                if ($duplicateIds->isEmpty()) {
+                    continue;
+                }
+
+                $duplicateItems = DB::table('cart_items')->whereIn('cart_id', $duplicateIds)->orderBy('id')->get();
+                foreach ($duplicateItems as $item) {
+                    $existingQuery = DB::table('cart_items')->where('cart_id', $keepId)->where('product_id', $item->product_id);
+                    if ($item->plan_id === null) {
+                        $existingQuery->whereNull('plan_id');
+                    } else {
+                        $existingQuery->where('plan_id', $item->plan_id);
+                    }
+                    if ($item->variant_id === null) {
+                        $existingQuery->whereNull('variant_id');
+                    } else {
+                        $existingQuery->where('variant_id', $item->variant_id);
+                    }
+                    $existing = $existingQuery->first();
+                    if ($existing) {
+                        $quantity = min(100, (int) $existing->quantity + (int) $item->quantity);
+                        DB::table('cart_items')->where('id', $existing->id)->update([
+                            'quantity' => $quantity,
+                            'updated_at' => now(),
+                        ]);
+                    } else {
+                        DB::table('cart_items')->where('id', $item->id)->update([
+                            'cart_id' => $keepId,
+                            'quantity' => min(100, max(1, (int) $item->quantity)),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+
+                // Remove any remaining rows of the duplicate carts, then the carts themselves.
+                DB::table('cart_items')->whereIn('cart_id', $duplicateIds)->delete();
+                DB::table('carts')->whereIn('id', $duplicateIds)->delete();
+            }
+        }
     }
 
     public function down(): void

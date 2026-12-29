@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build source and production deployment ZIPs locally (verification helper).
-# Usage: scripts/build-release.sh v0.2.0-rc.1
+# Usage: scripts/build-release.sh v0.2.0
 set -euo pipefail
 
-VERSION="${1:-v0.2.0-rc.2}"
+VERSION="${1:-v0.2.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -20,7 +20,7 @@ STAGE="stage/nexora"
 rm -rf stage && mkdir -p "$STAGE"
 cp -a app bootstrap config database public resources routes storage artisan composer.json composer.lock package.json package-lock.json vite.config.js .env.example "$STAGE/"
 cp -a vendor "$STAGE/vendor"
-cp -a README.md DEPLOYMENT.md BACKUP-RESTORE.md SECURITY.md RELEASE.md "$STAGE/"
+cp -a README.md DEPLOYMENT.md BACKUP-RESTORE.md SECURITY.md RELEASE.md CHANGELOG.md TESTING.md AUDIT-REPORT.md "$STAGE/"
 [ -d docs ] && cp -a docs "$STAGE/docs"
 [ -d scripts ] && cp -a scripts "$STAGE/scripts"
 rm -rf "$STAGE"/storage/logs/* "$STAGE"/storage/framework/cache/* "$STAGE"/storage/framework/sessions/* "$STAGE"/storage/framework/views/* "$STAGE"/storage/app/backups "$STAGE"/storage/app/private/* "$STAGE"/storage/app/public/* "$STAGE"/public/storage "$STAGE"/public/hot

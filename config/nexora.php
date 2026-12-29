@@ -34,6 +34,8 @@ return [
     'inventory' => [
         // Unpaid orders keep their stock reservation for this many hours.
         'reservation_hours' => (int) env('INVENTORY_RESERVATION_HOURS', 48),
+        // Discount reservations expire independently of stock (also for digital-only orders).
+        'discount_reservation_hours' => (int) env('DISCOUNT_RESERVATION_HOURS', env('INVENTORY_RESERVATION_HOURS', 48)),
     ],
 
     'shipping' => [

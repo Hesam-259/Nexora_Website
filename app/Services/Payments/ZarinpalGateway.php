@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\Log;
  * Zarinpal REST v4 gateway.
  * Disabled by default. Becomes available only when PAYMENT_ONLINE_ENABLED=true and
  * ZARINPAL_MERCHANT_ID is provided. Never reports success without a verified response.
+ *
+ * Verification and settlement are separate: verify() stores gateway evidence on the canonical
+ * payment row as "verified_pending_settlement"; OrderService::settleVerifiedPayment() then
+ * commits the order transaction and promotes the row to "verified".
  */
 class ZarinpalGateway implements PaymentGateway
 {
@@ -50,6 +54,9 @@ class ZarinpalGateway implements PaymentGateway
         if (! $this->isEnabled()) {
             return ['ok' => false, 'message' => 'درگاه زرین‌پال فعال نیست.'];
         }
+        if ($order->payment_status !== 'unpaid' || (int) $order->total <= 0) {
+            return ['ok' => false, 'message' => 'این سفارش قابل پرداخت آنلاین نیست.'];
+        }
 
         $merchantId = (string) config('nexora.payments.gateways.zarinpal.merchant_id');
 
@@ -66,7 +73,7 @@ class ZarinpalGateway implements PaymentGateway
                 ]),
             ]);
             $data = $response->json();
-            if (($data['data']['code'] ?? null) === 100 && ! empty($data['data']['authority'])) {
+            if (is_array($data) && ($data['data']['code'] ?? null) === 100 && ! empty($data['data']['authority'])) {
                 Payment::create([
                     'order_id' => $order->id,
                     'provider' => 'zarinpal',
@@ -77,8 +84,9 @@ class ZarinpalGateway implements PaymentGateway
 
                 return ['ok' => true, 'redirect' => $this->baseUrl().'/pg/StartPay/'.$data['data']['authority']];
             }
+            Log::warning('Zarinpal initiate rejected.', ['order_id' => $order->id, 'response_code' => is_array($data) ? ($data['data']['code'] ?? null) : null]);
         } catch (\Throwable $e) {
-            Log::warning('Zarinpal initiate failed: '.$e->getMessage());
+            Log::warning('Zarinpal initiate failed: '.$e->getMessage(), ['order_id' => $order->id]);
         }
 
         return ['ok' => false, 'message' => 'اتصال به درگاه پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'];
@@ -89,11 +97,43 @@ class ZarinpalGateway implements PaymentGateway
         if (! $this->isEnabled()) {
             return ['verified' => false, 'message' => 'درگاه زرین‌پال فعال نیست.'];
         }
-        $authority = (string) $request->query('Authority', '');
+        $authority = trim((string) $request->query('Authority', ''));
         $status = (string) $request->query('Status', '');
-        $payment = Payment::where('order_id', $order->id)->where('provider', 'zarinpal')->where('provider_ref', $authority)->where('status', 'pending')->first();
-        if (! $payment || $authority === '') {
+        if ($authority === '') {
             return ['verified' => false, 'message' => 'تراکنش یافت نشد.'];
+        }
+
+        // One canonical payment row per gateway attempt, identified by authority.
+        $payment = Payment::where('order_id', $order->id)
+            ->where('provider', 'zarinpal')
+            ->where('provider_ref', $authority)
+            ->first();
+        if (! $payment) {
+            Log::warning('Zarinpal callback for unknown authority.', ['order_id' => $order->id, 'authority' => $authority]);
+
+            return ['verified' => false, 'message' => 'تراکنش یافت نشد.'];
+        }
+
+        // Duplicate callbacks for a transaction that was already verified are idempotent.
+        if (in_array($payment->status, ['verified', 'verified_pending_settlement', 'refunded'], true)) {
+            return [
+                'verified' => true,
+                'payment_id' => $payment->id,
+                'reference' => (string) ($payment->ref_id ?: $payment->provider_ref),
+                'payload' => $payment->payload ?? [],
+            ];
+        }
+        if (in_array($payment->status, ['failed', 'duplicate'], true)) {
+            return ['verified' => false, 'message' => 'این تراکنش قبلاً ناموفق ثبت شده است.'];
+        }
+        if ((int) $payment->amount !== (int) $order->total) {
+            Log::warning('Zarinpal payment amount mismatch.', [
+                'order_id' => $order->id, 'payment_id' => $payment->id,
+                'payment_amount' => $payment->amount, 'order_total' => $order->total,
+            ]);
+            $payment->update(['status' => 'failed', 'settlement_error' => 'payment_amount_mismatch']);
+
+            return ['verified' => false, 'message' => 'مبلغ تراکنش با مبلغ سفارش هم‌خوانی ندارد.'];
         }
         if ($status !== 'OK') {
             $payment->update(['status' => 'failed']);
@@ -108,18 +148,30 @@ class ZarinpalGateway implements PaymentGateway
                 'authority' => $authority,
             ]);
             $data = $response->json();
-            $code = $data['data']['code'] ?? null;
+            $code = is_array($data) ? ($data['data']['code'] ?? null) : null;
             if (in_array($code, [100, 101], true)) {
                 $refId = (string) ($data['data']['ref_id'] ?? $authority);
-                $payment->update(['status' => 'verified', 'payload' => $data, 'verified_at' => now()]);
+                // Preserve gateway verification evidence. Settlement promotes this row to verified.
+                $payment->update([
+                    'status' => 'verified_pending_settlement',
+                    'ref_id' => $refId,
+                    'payload' => $data,
+                    'verified_at' => now(),
+                    'settlement_error' => null,
+                ]);
 
-                return ['verified' => true, 'reference' => $refId, 'payload' => $data];
+                return ['verified' => true, 'payment_id' => $payment->id, 'reference' => $refId, 'payload' => $data];
             }
-            $payment->update(['status' => 'failed', 'payload' => $data]);
+            if (is_int($code) || is_numeric($code)) {
+                $payment->update(['status' => 'failed', 'payload' => is_array($data) ? $data : null]);
+            } else {
+                Log::warning('Zarinpal verify returned an unexpected response.', ['order_id' => $order->id, 'payment_id' => $payment->id]);
+            }
         } catch (\Throwable $e) {
-            Log::warning('Zarinpal verify failed: '.$e->getMessage());
+            // Network/timeout errors are not proof of failure; keep the payment retryable.
+            Log::warning('Zarinpal verify request failed: '.$e->getMessage(), ['order_id' => $order->id, 'payment_id' => $payment->id]);
         }
 
-        return ['verified' => false, 'message' => 'تأیید پرداخت ناموفق بود.'];
+        return ['verified' => false, 'message' => 'تأیید پرداخت ناموفق بود. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.'];
     }
 }

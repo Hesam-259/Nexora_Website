@@ -21,6 +21,9 @@ class CheckoutController extends Controller
         if ($summary['items']->isEmpty()) {
             return redirect()->route('cart.index')->with('error', 'سبد خرید شما خالی است.');
         }
+        if (! empty($summary['issues'])) {
+            return redirect()->route('cart.index')->with('error', 'برخی از محصولات سبد خرید در حال حاضر قابل خرید نیستند. لطفاً سبد خرید را به‌روزرسانی کنید.');
+        }
         $addresses = Auth::user()->addresses()->orderByDesc('is_default')->get();
         $onlineEnabled = $this->payments->onlineEnabled();
         $idempotencyKey = session('checkout_idempotency_key') ?: (string) Str::uuid();

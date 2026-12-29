@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (for example v0.2.0-rc.1)'
+        description: 'Release version (for example v0.2.0)'
         required: true
-        default: 'v0.2.0-rc.2'
+        default: 'v0.2.0'
       prerelease:
         description: 'Mark as prerelease'
         required: true
         type: boolean
-        default: true
+        default: false
   push:
     branches: [main]
     tags:
@@ -68,7 +68,7 @@ jobs:
           rm -rf stage && mkdir -p "$STAGE"
           cp -a app bootstrap config database public resources routes storage artisan composer.json composer.lock package.json package-lock.json vite.config.js .env.example "$STAGE/"
           cp -a vendor "$STAGE/vendor"
-          cp -a README.md DEPLOYMENT.md BACKUP-RESTORE.md SECURITY.md RELEASE.md "$STAGE/"
+          cp -a README.md DEPLOYMENT.md BACKUP-RESTORE.md SECURITY.md RELEASE.md CHANGELOG.md TESTING.md AUDIT-REPORT.md "$STAGE/"
           if [ -d docs ]; then cp -a docs "$STAGE/docs"; fi
           if [ -d scripts ]; then cp -a scripts "$STAGE/scripts"; fi
           rm -rf "$STAGE"/storage/logs/* "$STAGE"/storage/framework/cache/* "$STAGE"/storage/framework/sessions/* "$STAGE"/storage/framework/views/* "$STAGE"/storage/app/backups "$STAGE"/storage/app/private/* "$STAGE"/storage/app/public/* "$STAGE"/public/storage "$STAGE"/public/hot
@@ -107,7 +107,7 @@ jobs:
           fi
           NOTES="Nexora ${VERSION}
 
-          This prerelease contains two archives:
+          This release contains two archives:
           - nexora-source-${VERSION}.zip: complete git-tracked source tree (no vendor/node_modules build output).
           - nexora-production-${VERSION}.zip: deployment package with production Composer dependencies (--no-dev) and compiled public/build assets. No .env, secrets, database data, uploads or backups are included.
 

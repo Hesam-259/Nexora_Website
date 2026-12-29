@@ -47,4 +47,17 @@ class OrderItem extends Model
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
+
+    public function refundItems(): HasMany
+    {
+        return $this->hasMany(RefundItem::class);
+    }
+
+    /** Quantity already covered by completed refunds. */
+    public function refundedQuantity(): int
+    {
+        return (int) $this->refundItems()
+            ->whereHas('refund', fn ($q) => $q->where('status', 'completed'))
+            ->sum('quantity');
+    }
 }

@@ -11,7 +11,8 @@ Send a private message to the site owner (contact details are configured in Admi
 - Login form rate-limited (`throttle:20,1` on the route + 5 failed attempts per email+IP lockout via `RateLimiter` in `LoginController`).
 - Registration, password reset, contact, feedback, on-site service, tickets, checkout, downloads and API are individually rate-limited.
 - Suspended users (`status != active`) cannot log in and are logged out by the `active` middleware on the next request.
-- Session ID regenerated on login; session invalidated on logout.
+- Session ID regenerated on login; session invalidated on logout; password change/reset invalidates other/all sessions, rotates remember tokens and revokes API tokens.
+- Administrator TOTP two-factor authentication is available at `/admin/security` with encrypted secret storage, hashed one-time recovery codes, replay protection and a login challenge. Passwords alone never complete login for an enrolled administrator.
 - `SESSION_SECURE_COOKIE` must be `true` in production behind HTTPS.
 - Password reset uses signed tokens with expiry and throttled endpoints.
 
@@ -24,9 +25,10 @@ Send a private message to the site owner (contact details are configured in Admi
 ### Payments
 - Online payments are **disabled by default** (`PAYMENT_ONLINE_ENABLED=false`). Default gateway `manual` never charges automatically.
 - An order is marked paid only by:
-  1. `ZarinpalGateway::verify()` after a successful server-side verify call with the authority returned by the gateway, or
+  1. `ZarinpalGateway::verify()` after a successful server-side verify call with the authority returned by the gateway, followed by `OrderService::settleVerifiedPayment()` committing the order transaction, or
   2. an administrator using "ثبت پرداخت تأییدشده", which requires a non-empty payment reference.
-- `OrderService::markPaid()` throws on an empty reference and on an already-paid order; it writes a `payments` row with `status=verified`, stores the reference and payload, and only then fulfils licenses/subscriptions/download access.
+- Gateway verification is stored separately as `payments.status=verified_pending_settlement`; success is shown only after settlement commits and promotes the same canonical payment row to `verified`. If settlement fails, evidence is kept, the error is recorded in `settlement_error`, and the callback or `nexora:expire` can retry. Cancelled or unpayable orders are flagged for manual review and never silently paid.
+- Provider references are unique per provider; historical duplicates are retained as `status=duplicate` by a reconciliation migration.
 - Free orders (total = 0) are auto-paid and fulfilled immediately.
 - Credentials (`ZARINPAL_MERCHANT_ID`, SMS keys, SMTP) live only in `.env`, never in the database, code or admin panel.
 
@@ -77,14 +79,17 @@ Send a private message to the site owner (contact details are configured in Admi
 - SVG uploads are rejected. Release uploads are restricted to `RELEASE_ALLOWED_EXTENSIONS` and stored on the private disk with a SHA-256 checksum.
 - Public tracking pages show status/type/date only and no longer expose customer name, phone, quotes, appointments or internal history.
 - CSP adds `object-src 'none'` and `frame-src 'self'`. `script-src` still needs `'unsafe-inline'` and `'unsafe-eval'` for Alpine.js and the inline theme bootstrap; removing them requires a CSP build of Alpine.js and nonce/hash migration, which is not done yet.
+- Backup archives use unique filenames and mode `0640`; archive/checksum verification and restore on a disposable target were verified for SQLite.
+- Password change/reset invalidates other/all sessions, rotates remember tokens and revokes API tokens.
 - `nexora:doctor` reports dangerous production settings without printing secrets.
 
 ## Known limitations / not verified
 
 - No real Zarinpal merchant account or SMS provider was available; Zarinpal code follows the documented REST v4 flow but has not completed a live payment. Do not enable online payments without a sandbox/live test.
-- Two-factor authentication fields exist in the schema but the full TOTP flow is not implemented yet.
+- Two-factor authentication for administrators is implemented (TOTP, recovery codes, replay protection, encrypted secrets) and covered by tests; customer self-service 2FA is not required for the panel.
 - Optional email verification is not implemented; accounts are not blocked on unverified email. Do not claim verification emails are delivered until SMTP is configured and the workflow is enabled.
 - `mysqldump`-based backup depends on `proc_open()` and a `mysqldump` binary on the host; on locked-down shared hosting use the host's backup tool. Passwords are passed via environment variables, not argv.
-- Legacy plaintext license keys remain readable for compatibility and are encrypted when the model is next saved; a bulk re-encryption pass has not been run on production data.
-- MySQL runtime was not exercised locally (no MySQL in the build VM); the automated test suite runs on SQLite and CI includes a MySQL 8 job. Migrations use standard Laravel schema builder and avoid SQLite-only SQL.
-- Full browser visual QA was not run in the build VM; a Playwright workflow is provided in `.github/workflows/browser-qa.yml`.
+- Legacy plaintext license keys remain readable for compatibility and are encrypted on next save. Run `php artisan nexora:encrypt-licenses --dry-run` then `php artisan nexora:encrypt-licenses` on production after taking a backup.
+- MySQL/MariaDB runtime was not exercised in the final local VM (no server binaries); the automated suite runs on SQLite locally and CI includes MySQL 8 and MariaDB 10.11 jobs. Migrations use standard Laravel schema builder and avoid SQLite-only SQL.
+- Full browser visual QA was not run in the final local VM (cloud browser unavailable; local Chromium missing system libraries); `tests/Browser/qa.mjs` and `.github/workflows/browser-qa.yml` cover five viewports, three themes and public/customer/admin pages when CI runs.
+- Dependency advisories were resolved in `composer.lock` (egulias/email-validator 4.0.7, league/commonmark 2.12.1, nesbot/carbon 3.17.0, nette/utils 4.1.7); run `composer audit` after future updates.

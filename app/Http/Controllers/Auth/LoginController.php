@@ -38,8 +38,23 @@ class LoginController extends Controller
         }
 
         RateLimiter::clear($key);
+        $user = Auth::user();
+
+        if ($user->two_factor_enabled && $user->two_factor_confirmed_at && ! empty($user->two_factor_secret)) {
+            // Password was correct, but the login is not complete until the TOTP challenge passes.
+            $remember = $request->boolean('remember');
+            Auth::logout();
+            $request->session()->regenerate();
+            session([
+                'two_factor_pending_user_id' => $user->id,
+                'two_factor_pending_remember' => $remember,
+            ]);
+
+            return redirect()->route('two-factor.challenge');
+        }
+
         $request->session()->regenerate();
-        Auth::user()->forceFill(['last_login_at' => now()])->save();
+        $user->forceFill(['last_login_at' => now()])->save();
         $cart->mergeOnLogin(Auth::id());
 
         return redirect()->intended(route('dashboard.index'));

@@ -124,7 +124,11 @@ It reports dangerous settings (debug mode, http URL, insecure cookies, missing k
 
 ## 8.2 Scheduled tasks
 
-The scheduler runs `nexora:expire` every 15 minutes (expires subscriptions/licenses and releases stock reservations for abandoned unpaid orders) and `nexora:backup --keep=14` daily. Keep the single cron entry from section 8; Laravel runs the sub-schedule.
+The scheduler runs `nexora:expire` every 15 minutes (expires subscriptions/licenses, releases expired stock and discount reservations for abandoned unpaid orders, and reconciles verified gateway payments awaiting settlement) and `nexora:backup --keep=14` daily. Keep the single cron entry from section 8; Laravel runs the sub-schedule.
+
+After deploying or restoring an older database that may contain legacy plaintext license keys, run `php artisan nexora:encrypt-licenses --dry-run` and then `php artisan nexora:encrypt-licenses` (take a backup first).
+
+Administrator two-factor authentication (TOTP) is available at `/admin/security` and is strongly recommended for every staff account.
 
 ## 9. HTTPS and headers
 
@@ -142,7 +146,7 @@ Nothing is enabled by default.
 1. Set `PAYMENT_ONLINE_ENABLED=true`, `ZARINPAL_MERCHANT_ID=<merchant id>`, `ZARINPAL_SANDBOX=false` in `.env`.
 2. Run `php artisan config:cache`.
 3. Configure the callback URL in your Zarinpal panel: `https://your-domain.com/payments/callback/zarinpal` (the app sends `callback_url` in the request too).
-4. Place a small test order and verify an amount on sandbox first. Orders become paid **only** after a successful server-side `verify` response.
+4. Place a small test order and verify an amount on sandbox first. Orders become paid **only** after a successful server-side `verify` response and committed internal settlement. If settlement fails, the verified payment stays recoverable (`verified_pending_settlement`) and is retried by the callback or `nexora:expire`; cancelled orders with late verified payments are flagged for manual review/refund in the admin order payment history.
 
 **SMS:** `SMS_ENABLED=false` by default and the only available driver is `log` (writes to the Laravel log). Add a real driver under `app/Services/Sms/` before enabling.
 

@@ -65,11 +65,14 @@ class LicenseService
     /** Validate a license key for a product (machine API). */
     public function validate(string $key, ?string $productSlug = null): array
     {
-        $license = License::with('product', 'activeActivations')->where('license_key_hash', License::hashKey($key))->first();
+        $plain = strtoupper(trim($key));
+        $license = License::with('product', 'activeActivations')->where('license_key_hash', License::hashKey($plain))->first();
         if (! $license) {
-            // Legacy fallback for old rows not yet migrated with a hash.
-            $license = License::with('product', 'activeActivations')->whereNull('license_key_hash')->get()
-                ->first(fn (License $l) => hash_equals((string) $l->license_key, strtoupper(trim($key))));
+            // Indexed legacy fallback for old plaintext rows not yet migrated with a hash.
+            $license = License::with('product', 'activeActivations')
+                ->whereNull('license_key_hash')
+                ->where('license_key', $plain)
+                ->first();
         }
         if (! $license) {
             return ['valid' => false, 'reason' => 'not_found', 'message' => 'لایسنس یافت نشد.'];

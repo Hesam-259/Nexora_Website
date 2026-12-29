@@ -101,7 +101,9 @@ class CommerceTest extends TestCase
         $this->assertSame('paid', $order->payment_status);
         $this->assertNotNull($order->paid_at);
         $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'status' => 'verified', 'provider_ref' => 'BANK-REF-123']);
-        $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'status' => 'cancelled']);
+        // One canonical payment record per real payment attempt: the pending row is promoted, not duplicated.
+        $this->assertSame(1, Payment::where('order_id', $order->id)->where('status', 'verified')->count());
+        $this->assertSame(1, Payment::where('order_id', $order->id)->count());
 
         $license = License::where('user_id', $user->id)->firstOrFail();
         $this->assertStringStartsWith('NXR-', $license->license_key);
