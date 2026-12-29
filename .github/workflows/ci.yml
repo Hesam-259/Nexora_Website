@@ -98,7 +98,7 @@ jobs:
           status=$?
           cat mysql.log
           if [ $status -ne 0 ]; then
-            tail -n 60 mysql.log | while IFS= read -r line; do echo "::error::$line"; done
+            grep -E 'FAILED|Tests:|SQLSTATE|Failed asserting|Error:|Exception|⨯|✕|^[0-9]+\)' mysql.log | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done
             exit $status
           fi
       - name: Production readiness check (non-blocking informational)
@@ -160,7 +160,7 @@ jobs:
           status=$?
           cat mariadb.log
           if [ $status -ne 0 ]; then
-            tail -n 60 mariadb.log | while IFS= read -r line; do echo "::error::$line"; done
+            grep -E 'FAILED|Tests:|SQLSTATE|Failed asserting|Error:|Exception|⨯|✕|^[0-9]+\)' mariadb.log | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done
             exit $status
           fi
 
