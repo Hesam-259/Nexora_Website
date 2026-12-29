@@ -6,7 +6,8 @@ const outDir = 'qa-screenshots';
 fs.mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+// Reduced motion makes scroll-reveal sections visible immediately so full-page screenshots show all content.
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
 const errors = [];
 page.on('console', (msg) => { if (msg.type() === 'error') errors.push('console: ' + msg.text()); });

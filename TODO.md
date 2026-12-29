@@ -33,9 +33,15 @@ Status legend: `[x]` done and verified, `[ ]` not done / not verified.
 - [x] Disposable restore test: extracted archive, verified DB table counts, booted app, 18/18 public HTTP smoke URLs returned 200
 - [x] Legacy migration upgrade/rollback/reapply tests (duplicate carts and duplicate verified payments)
 
+## CI verification (code commit `551aa70`, PR #1)
+- [x] GitHub Actions SQLite job — PASS
+- [x] GitHub Actions MySQL 8 / PHP 8.3 job (migrate, rollback, re-migrate, routes, full tests) — PASS
+- [x] GitHub Actions MariaDB 10.11 / PHP 8.3 job — PASS
+- [x] GitHub Actions frontend build/audit — PASS
+- [x] GitHub Actions Playwright browser QA — PASS, 92 screenshots across 5 viewports, 3 themes, public/customer/admin pages, 0 errors
+- [x] Screenshots manually inspected for home/dark/light/nexora, products, cart, login, customer dashboard, admin dashboard, admin orders (mobile), admin security
+
 ## Not verified / remaining limitations
-- [ ] MySQL 8 and MariaDB 10.11 runtime not executed in this VM (no server binaries). CI jobs are defined for both; GitHub Actions results must be checked on the merged commit/PR.
-- [ ] Browser visual QA not executed locally (cloud browser unavailable; local Chromium missing system libraries). The Playwright workflow (`tests/Browser/qa.mjs`) covers five viewports, three themes and public/customer/admin pages when CI runs.
 - [ ] Live/sandbox Zarinpal payment not completed (no merchant credentials; online payments disabled by default). State machine is covered by HTTP-faked integration tests.
 - [ ] Real SMS/SMTP delivery not tested (log drivers; disabled by default).
 - [ ] `mysqldump` backup path not run against a live MySQL host (SQLite backup/restore verified locally).

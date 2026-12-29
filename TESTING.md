@@ -55,13 +55,29 @@ Last recorded local run (v0.2.0, 2026-12-29): **116 passed, 797 assertions** on 
 | Disposable restore test | extracted archive to a clean directory, verified table counts, booted application and served 18 public URLs with HTTP 200 |
 | Legacy migration upgrade tests | duplicate carts and duplicate verified payments migrated, rolled back and reapplied successfully |
 
+## CI verification (code commit `551aa70`, PR #1)
+
+All five GitHub Actions checks passed:
+
+| Workflow job | Result |
+| --- | --- |
+| PHP tests, lint and security (sqlite) | PASS |
+| PHP tests, lint and security (mysql) — MySQL 8.0, PHP 8.3, migrate/rollback/re-migrate/routes/tests | PASS |
+| MariaDB 10.11 migration and tests (PHP 8.3) — migrate/rollback/re-migrate/tests | PASS |
+| Frontend build and audit — npm ci, npm run build, npm audit | PASS |
+| Playwright smoke and screenshots — 92 screenshots, 5 viewports, 3 themes, public/customer/admin pages | PASS, 0 errors |
+
+Screenshots are uploaded as the `browser-qa-artifacts` workflow artifact and were manually inspected for home, all
+three themes, products, cart, login, customer dashboard, admin dashboard, admin orders (mobile) and admin security.
+The CI matrix caught and we fixed two MySQL strict-mode issues before this pass: `payments.status` needed widening for
+`verified_pending_settlement` and `users.two_factor_secret` needed `text` for encrypted TOTP secrets.
+
 ## Not verified (honest limitations)
 
-- **MySQL 8 / MariaDB:** no server binaries in this VM. CI (`ci.yml`) runs a full migration/rollback/test cycle on MySQL 8 (PHP 8.3) and MariaDB 10.11 (PHP 8.3); check the workflow result on the final commit/PR before production.
-- **Browser QA:** the cloud browser was unavailable and the local Chromium build lacked system libraries in this VM. `tests/Browser/qa.mjs` and `.github/workflows/browser-qa.yml` cover public/customer/admin pages, 390/768/1024/1280/1440 px viewports, three themes, console/network errors and horizontal overflow when CI runs.
 - **Live payment/SMS/SMTP:** no merchant/provider credentials; integrations remain disabled by default. Zarinpal flows are covered with `Http::fake`.
 - **MySQL backup:** `mysqldump` path depends on host binary and `proc_open`; only SQLite backup/restore was exercised locally.
-- **Manual visual review:** screenshots from CI are saved as workflow artifacts and should be reviewed by an operator before launch.
+- **CSP:** `'unsafe-inline'`/`'unsafe-eval'` remain required for Alpine.js and inline theme bootstrap.
+- **Production legacy data:** run `php artisan nexora:encrypt-licenses --dry-run` then `php artisan nexora:encrypt-licenses` after taking a backup if the production database predates license encryption.
 
 ## Adding tests
 

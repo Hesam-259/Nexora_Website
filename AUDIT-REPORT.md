@@ -44,7 +44,7 @@ in the actual code before fixing. Additional defects were found independently an
 
 ## 4. Verification results recorded in this VM
 
-Environment: PHP 8.2.28 CLI (static build), SQLite 3, Node 24/npm 11. No MySQL/MariaDB server and no browser runtime available in this VM.
+Environment: PHP 8.2.28 CLI (static build), SQLite 3, Node 24/npm 11 in the build VM; MySQL 8.0, MariaDB 10.11 and Playwright Chromium were exercised in GitHub Actions CI (see rows below).
 
 | Check | Result |
 | --- | --- |
@@ -61,8 +61,9 @@ Environment: PHP 8.2.28 CLI (static build), SQLite 3, Node 24/npm 11. No MySQL/M
 | Restore test (disposable SQLite) | extracted `database.sqlite`, verified table counts (users=1, products=5, pages=8, settings=23), application booted and served pages |
 | HTTP smoke (public pages on `php -S` with restored/seeded DB) | 18/18 public/status URLs returned 200 |
 | Migration upgrade tests | legacy SQLite database with duplicate carts/payments migrated, rollback and reapply pass |
-| MariaDB / MySQL | **Not run locally** (no server binaries in VM). CI workflow now includes MySQL 8 and MariaDB 10.11 jobs; not yet observed on the final commit. |
-| Browser QA | **Not run locally** (cloud browser unavailable; local Chromium missing system libraries). `tests/Browser/qa.mjs` and workflow updated for 5 viewports, 3 themes, public/customer/admin pages. |
+| MySQL 8 (CI, PHP 8.3) | **PASS** on code commit `551aa70` via GitHub Actions (`PHP tests, lint and security (mysql)`): fresh migrate/seed, rollback, re-migrate, 247 routes and full 116-test suite. |
+| MariaDB 10.11 (CI, PHP 8.3) | **PASS** on code commit `551aa70` via GitHub Actions (`MariaDB 10.11 migration and tests`): fresh migrate/seed, rollback, re-migrate and full 116-test suite. |
+| Browser QA (CI, Playwright) | **PASS** on code commit `551aa70`: 92 screenshots across 390/768/1024/1280/1440 viewports and dark/light/nexora themes, public/customer/admin pages, 0 console/network errors, 0 horizontal overflow. Screenshots manually inspected (home, themes, products, cart, login, dashboard, admin dashboard/orders/security). |
 | Live Zarinpal/SMS/SMTP | **Not run** (no credentials/providers; integrations remain disabled by default). |
 
 ## 5. Security results
@@ -73,8 +74,10 @@ Environment: PHP 8.2.28 CLI (static build), SQLite 3, Node 24/npm 11. No MySQL/M
 
 ## 6. Release verdict
 
-All locally executable gates pass. MySQL 8/MariaDB runtime and browser visual QA are delegated to the
-updated CI workflows and have not been observed on the final commit in this VM. Remaining limitations are
-explicitly documented in `TODO.md` and `TESTING.md`.
+All mandatory local and CI gates passed on the final code commit `551aa70`: PHPUnit (SQLite), MySQL 8, MariaDB 10.11,
+Pint, Composer/NPM audits, Vite build, route/config checks, legacy migration upgrade/rollback, SQLite backup and
+disposable restore, production ZIP clean-install smoke, and Playwright browser QA across five viewports and three
+themes. Remaining limitations are external or explicitly accepted and are documented in `TODO.md` and `TESTING.md`
+(live Zarinpal/SMS/SMTP credentials, MySQL `mysqldump` path not exercised on a live host, CSP inline/eval for Alpine.js).
 
 **Verdict: READY WITH DOCUMENTED LIMITATIONS** (no known P0/P1 code, security, financial or migration defects remain).
