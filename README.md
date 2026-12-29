@@ -12,7 +12,8 @@ Nexora is a Persian-first (RTL) technology company website and commerce platform
 - **Customer portal:** dashboard, orders, invoices, licenses and devices, downloads, subscriptions, tickets, service requests, notifications, wishlist, profile/addresses/password.
 - **Admin panel:** Persian RTL dashboard with real data, products and catalog, orders/invoices/returns/inventory, licenses/subscriptions, users/roles/permissions (RBAC), tickets/feedback/messages/service requests, pages/menus/blog/FAQ/banners/testimonials/media, settings, audit log of all admin writes.
 - **Security:** CSRF, rate limiting, RBAC + policies, ownership checks, HTML sanitizer for rich text, MIME/size validated uploads (SVG rejected), private storage for releases and ticket attachments with authorized download routes, internal support notes hidden from customers, encrypted license keys with hash lookup, scoped API tokens, explicit trusted proxies, security headers, honeypot fields.
-- **Tests:** 69 feature tests (388 assertions) covering public pages, auth, RBAC, CMS, commerce, inventory reservations, refunds, licensing API, API token abilities, downloads, attachment privacy, backup failure handling and hardening regressions. See [AUDIT-REPORT.md](AUDIT-REPORT.md) and [CHANGELOG.md](CHANGELOG.md) for the v0.2.0-rc.1 audit changes.
+- **Tests:** 116 feature tests (797 assertions) covering public pages, auth and 2FA, RBAC, CMS, commerce, payment state machine, canonical payments, item-level refund accounting, discount expiration, cart merging/pricing, checkout idempotency, inventory reservations, licensing API, API token abilities, downloads, attachment privacy, backup failures and legacy migration upgrades. See [AUDIT-REPORT.md](AUDIT-REPORT.md) and [CHANGELOG.md](CHANGELOG.md) for the v0.2.0 final changes.
+- **Administrator 2FA:** TOTP two-factor authentication with hashed one-time recovery codes, replay protection and encrypted secrets is available at `/admin/security`.
 
 ## Requirements
 
@@ -47,7 +48,8 @@ Then open `http://localhost:8000`. Admin panel: `/admin`. Customer portal: `/das
 | `php artisan migrate --seed --force` | Build database schema and editable placeholder content |
 | `php artisan nexora:admin {email} [--name=] [--password=] [--role=super_admin]` | Create or promote an administrator |
 | `php artisan nexora:backup [--keep=14]` | Verified backup of database + storage to `storage/app/backups/*.zip` (fails on incomplete DB backup) |
-| `php artisan nexora:expire` | Expire due subscriptions/licenses and release abandoned stock reservations |
+| `php artisan nexora:expire` | Expire due subscriptions/licenses, release abandoned stock/discount reservations and reconcile verified payments awaiting settlement |
+| `php artisan nexora:encrypt-licenses [--dry-run]` | Encrypt legacy plaintext license keys and backfill lookup hashes |
 | `php artisan nexora:doctor` | Check production configuration for dangerous settings without printing secrets |
 | `php artisan test` | Run feature tests (SQLite in-memory) |
 | `npm run build` | Production CSS/JS assets in `public/build` |
@@ -57,7 +59,7 @@ Then open `http://localhost:8000`. Admin panel: `/admin`. Customer portal: `/das
 
 ```
 app/
-  Console/Commands/       nexora:admin, nexora:backup
+  Console/Commands/       nexora:admin, nexora:backup, nexora:expire, nexora:doctor, nexora:encrypt-licenses
   Http/Controllers/       Public, Customer, Admin, Auth, Api
   Http/Middleware/        EnsurePermission, EnsureActiveUser, SecurityHeaders, VerifyApiToken
   Models/                 Eloquent models (money = integer Toman)
@@ -94,7 +96,7 @@ docs/architecture/        Architecture decision records and notes
 - [BACKUP-RESTORE.md](BACKUP-RESTORE.md) — backup and restore procedure
 - [CHANGELOG.md](CHANGELOG.md) — release notes
 - [TODO.md](TODO.md) — delivery checklist and known limits
-- [AUDIT-REPORT.md](AUDIT-REPORT.md) — v0.2.0-rc.1 audit findings and fixes
+- [AUDIT-REPORT.md](AUDIT-REPORT.md) — v0.2.0 final audit findings, fixes and verification
 - [RELEASE.md](RELEASE.md) — source and production ZIP release packages
 - [docs/architecture/](docs/architecture/) — CMS, commerce, licensing, payments, API, themes
 - [AGENTS.md](AGENTS.md) — conventions for developers and coding agents

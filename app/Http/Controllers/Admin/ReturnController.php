@@ -31,9 +31,13 @@ class ReturnController extends Controller
             'admin_note' => ['nullable', 'string', 'max:2000'],
             'refund_amount' => ['nullable', 'integer', 'min:1', 'required_if:status,refunded'],
             'refund_reference' => ['nullable', 'string', 'max:190', 'required_if:status,refunded'],
+            'items' => ['nullable', 'array'],
+            'items.*.order_item_id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.amount' => ['nullable', 'integer', 'min:0'],
         ], [], ['status' => 'وضعیت', 'refund_reference' => 'شماره مرجع بازپرداخت']);
         try {
-            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null);
+            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $data['items'] ?? []);
         } catch (\RuntimeException|\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }

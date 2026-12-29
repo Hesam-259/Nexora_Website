@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class BackupCommand extends Command
 {
@@ -25,7 +26,7 @@ class BackupCommand extends Command
 
             return self::FAILURE;
         }
-        $stamp = now()->format('Ymd-His');
+        $stamp = now()->format('Ymd-His').'-'.strtolower(Str::random(4));
         $archivePath = $dir.'/nexora-backup-'.$stamp.'.zip';
         $sqlFile = $dir.'/database-'.$stamp.'.sql';
         $cleanup = [];
@@ -98,6 +99,8 @@ class BackupCommand extends Command
                 return self::FAILURE;
             }
 
+            // Backup archives contain customer data: keep them readable only by the PHP user/group.
+            @chmod($archivePath, 0640);
             $checksum = hash_file('sha256', $archivePath);
             $this->info('Backup created: '.$archivePath.' ('.number_format(filesize($archivePath) / 1024, 1).' KB, SHA-256: '.$checksum.')');
 

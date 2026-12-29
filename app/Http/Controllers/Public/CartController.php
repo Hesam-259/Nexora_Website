@@ -41,9 +41,9 @@ class CartController extends Controller
     {
         $data = $request->validate(['quantity' => ['required', 'integer', 'min:0', 'max:100']]);
         $this->assertOwnItem($item);
-        $this->cart->updateQuantity($item, (int) $data['quantity']);
+        $result = $this->cart->updateQuantity($item, (int) $data['quantity']);
 
-        return back()->with('success', 'سبد خرید به‌روزرسانی شد.');
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function remove(int $item)

@@ -74,9 +74,12 @@
                     <div class="flex flex-wrap items-center justify-between gap-2 py-2.5 border-b border-line last:border-0 text-sm">
                         <div>
                             <p class="font-medium">{{ ['manual' => 'هماهنگی دستی', 'bank_transfer' => 'انتقال بانکی', 'zarinpal' => 'زرین‌پال', 'other' => 'سایر'][$payment->provider] ?? $payment->provider }} — {{ toman($payment->amount) }}</p>
-                            <p class="text-xs text-muted mt-0.5">مرجع: <bdi dir="ltr">{{ $payment->provider_ref ?: '—' }}</bdi> @if($payment->verified_at) — تأیید: {{ jalali_datetime($payment->verified_at) }}@endif</p>
+                            <p class="text-xs text-muted mt-0.5">مرجع: <bdi dir="ltr">{{ $payment->provider_ref ?: '—' }}</bdi> @if($payment->ref_id) — مرجع تأیید: <bdi dir="ltr">{{ $payment->ref_id }}</bdi>@endif @if($payment->verified_at) — تأیید: {{ jalali_datetime($payment->verified_at) }}@endif</p>
+                            @if($payment->settlement_error)
+                                <p class="text-xs text-danger mt-0.5">وضعیت بررسی: <bdi dir="ltr">{{ $payment->settlement_error }}</bdi></p>
+                            @endif
                         </div>
-                        <span class="badge {{ $payment->status === 'verified' ? 'badge-success' : ($payment->status === 'pending' ? 'badge-warning' : 'badge-muted') }}">{{ ['pending' => 'در انتظار', 'verified' => 'تأییدشده', 'failed' => 'ناموفق', 'cancelled' => 'لغوشده', 'refunded' => 'بازپرداخت'][$payment->status] ?? $payment->status }}</span>
+                        <span class="badge {{ $payment->status === 'verified' ? 'badge-success' : ($payment->status === 'pending' ? 'badge-warning' : 'badge-muted') }}">{{ ['pending' => 'در انتظار', 'verified' => 'تأییدشده', 'verified_pending_settlement' => 'تأیید درگاه، در انتظار تسویه', 'failed' => 'ناموفق', 'cancelled' => 'لغوشده', 'refunded' => 'بازپرداخت', 'duplicate' => 'تکراری'][$payment->status] ?? $payment->status }}</span>
                     </div>
                 @empty
                     <p class="text-sm text-muted">پرداختی ثبت نشده است.</p>

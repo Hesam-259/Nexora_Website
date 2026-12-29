@@ -5,6 +5,17 @@
         <nav class="text-xs text-muted mb-4"><a href="{{ route('home') }}" class="hover:text-text">خانه</a><span class="mx-1.5">/</span><span>سبد خرید</span></nav>
         <h1 class="text-2xl sm:text-3xl font-extrabold mb-7">سبد خرید</h1>
 
+        @if(! empty($price_changes ?? []))
+            <div class="alert alert-warning mb-5 text-sm leading-7" role="status">
+                قیمت برخی از اقلام سبد خرید به‌روزرسانی شد و مبلغ نهایی بر اساس قیمت‌های فعلی محاسبه شده است.
+            </div>
+        @endif
+        @if(! empty($issues ?? []))
+            <div class="alert alert-error mb-5 text-sm leading-7" role="alert">
+                برخی از محصولات سبد خرید در حال حاضر قابل خرید نیستند. لطفاً آن‌ها را حذف کنید یا بعداً دوباره بررسی کنید.
+            </div>
+        @endif
+
         @if($items->isEmpty())
             <div class="card empty-state py-16">
                 <x-icon name="cart" class="w-12 h-12 opacity-50" />
@@ -16,23 +27,36 @@
             <div class="grid gap-6 lg:grid-cols-[1fr_360px] items-start">
                 <div class="space-y-3">
                     @foreach($items as $item)
-                        <div class="card p-4 sm:p-5 flex flex-col sm:flex-row gap-4">
-                            <a href="{{ route('products.show', $item->product) }}" class="w-full sm:w-28 h-28 shrink-0 rounded-xl overflow-hidden border border-line flex items-center justify-center" style="background: var(--bg-2);">
-                                @if($item->product->images->isNotEmpty())
-                                    <img src="{{ $item->product->image_url }}" alt="{{ $item->product->name }}" class="h-full w-full object-cover">
-                                @else
+                        <div class="card p-4 sm:p-5 flex flex-col sm:flex-row gap-4 {{ ! empty($item->unavailable) ? 'opacity-80' : '' }}">
+                            @if($item->product)
+                                <a href="{{ route('products.show', $item->product) }}" class="w-full sm:w-28 h-28 shrink-0 rounded-xl overflow-hidden border border-line flex items-center justify-center" style="background: var(--bg-2);">
+                                    @if($item->product->images->isNotEmpty())
+                                        <img src="{{ $item->product->image_url }}" alt="{{ $item->product->name }}" class="h-full w-full object-cover">
+                                    @else
+                                        <img src="{{ asset('images/logo-mark.svg') }}" alt="" class="w-12 h-12 opacity-80">
+                                    @endif
+                                </a>
+                            @else
+                                <div class="w-full sm:w-28 h-28 shrink-0 rounded-xl overflow-hidden border border-line flex items-center justify-center" style="background: var(--bg-2);">
                                     <img src="{{ asset('images/logo-mark.svg') }}" alt="" class="w-12 h-12 opacity-80">
-                                @endif
-                            </a>
+                                </div>
+                            @endif
                             <div class="flex-1 min-w-0">
                                 <div class="flex flex-wrap items-start justify-between gap-2">
                                     <div>
-                                        <a href="{{ route('products.show', $item->product) }}" class="font-bold hover:text-primary2" dir="auto">{{ $item->product->name }}</a>
+                                        @if($item->product)
+                                            <a href="{{ route('products.show', $item->product) }}" class="font-bold hover:text-primary2" dir="auto">{{ $item->product->name }}</a>
+                                        @else
+                                            <span class="font-bold">محصول ناموجود</span>
+                                        @endif
+                                        @if(! empty($item->unavailable))
+                                            <p class="text-xs text-danger mt-1">{{ $item->unavailable_reason ?? 'این محصول در حال حاضر قابل خرید نیست.' }}</p>
+                                        @endif
                                         @if($item->plan)<p class="text-xs text-muted mt-1">طرح: {{ $item->plan->name }} ({{ $item->plan->price_type === 'subscription' ? config('nexora.billing_intervals.'.$item->plan->billing_interval.'.title', '') : $item->plan->price_type }})
                                             @if($item->plan->price_type === 'subscription') — تا {{ jalali(now()->addDays($item->plan->duration_days ?: 30)) }}@endif</p>@endif
                                         @if($item->variant)<p class="text-xs text-muted mt-1">تنوع: {{ $item->variant->name }}</p>@endif
                                     </div>
-                                    <p class="font-extrabold text-primary2 whitespace-nowrap">{{ toman($item->line_total) }}</p>
+                                    <p class="font-extrabold text-primary2 whitespace-nowrap">{{ ! empty($item->unavailable) ? '—' : toman($item->line_total) }}</p>
                                 </div>
                                 <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
                                     <form method="POST" action="{{ route('cart.update', $item->id) }}" class="flex items-center gap-2">
@@ -46,7 +70,7 @@
                                         <button class="btn btn-ghost btn-xs text-danger"><x-icon name="trash" class="w-4 h-4" /> حذف</button>
                                     </form>
                                 </div>
-                                <p class="mt-2 text-xs text-muted">قیمت واحد: {{ toman($item->unit_price) }} @if($item->product->price_type === 'free') (رایگان) @endif</p>
+                                <p class="mt-2 text-xs text-muted">قیمت واحد: {{ toman($item->unit_price) }} @if($item->product && $item->product->price_type === 'free') (رایگان) @endif</p>
                             </div>
                         </div>
                     @endforeach

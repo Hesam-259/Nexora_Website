@@ -26,15 +26,16 @@ Production: **MySQL 8 / MariaDB 10.6+** with `utf8mb4` / `utf8mb4_unicode_ci`. L
 | `2026_01_01_000005_create_commerce_tables.php` | `carts`, `cart_items`, `discounts`, `orders`, `order_items`, `payments`, `invoices`, `inventory_movements`, `shipments`, `return_requests` |
 | `2026_01_01_000006_create_licensing_tables.php` | `licenses`, `license_activations`, `subscriptions` |
 | `2026_01_01_000007_create_support_tables.php` | `ticket_categories`, `tickets`, `ticket_messages`, `feedbacks`, `contact_messages`, `service_requests`, `service_request_events` |
-| `2026_12_18_000001_add_hardening_columns_and_tables.php` | Soft deletes for products/users, `fulfillment_requires_shipping`, `is_returnable`, encrypted license key column + `license_key_hash` backfill, cart unique indexes, order shipping method/idempotency, inventory movement before/after, release checksum, API token revocation, new `inventory_reservations`, `discount_reservations`, `refunds` tables. Rollback verified on SQLite, MariaDB 10.11.11 and MySQL 8 CI: restores a dedicated `user_id` index before dropping unique constraints, and removes `users.anonymized_at`. |
+| `2026_12_18_000001_add_hardening_columns_and_tables.php` | Soft deletes for products/users, `fulfillment_requires_shipping`, `is_returnable`, encrypted license key column + `license_key_hash` backfill, duplicate legacy cart reconciliation before cart unique indexes, order shipping method/idempotency, inventory movement before/after, release checksum, API token revocation, new `inventory_reservations`, `discount_reservations`, `refunds` tables. Rollback restores a dedicated `user_id` index before dropping unique constraints and removes `users.anonymized_at`. |
+| `2026_12_29_000001_payment_settlement_and_refunds.php` | Widens `payments.status` to 40 chars, adds `payments.ref_id` (gateway reference) and `payments.settlement_error`, reconciles duplicate provider references then adds unique `(provider, provider_ref)`, adds `orders.idempotency_fingerprint`, creates `refund_items` (refund_id, order_item_id, quantity, amount). Rollback normalizes `verified_pending_settlement` to `pending` before restoring the 20-char column and drops the new objects. |
+| `2026_12_29_000002_add_two_factor_hardening_columns.php` | Widens `users.two_factor_secret` to text for encrypted TOTP secrets, adds `two_factor_confirmed_at`, encrypted `two_factor_recovery_codes`, `two_factor_last_timestep` (TOTP replay protection). Rollback clears 2FA enrollments before restoring the 255-char secret column and drops the new columns. |
 
 Laravel's default `password_reset_tokens` and `sessions` tables are also migrated (session driver = database).
 
 ## Database verification
 
-- SQLite: `migrate:fresh --seed`, rollback of the hardening migration, re-migrate, and the full test suite pass.
-- MariaDB 10.11.11 (local Linux binary, port 3307): the same migration cycle and 69 tests (388 assertions) pass.
-- MySQL 8.0: GitHub Actions CI service runs the same migration/rollback/test cycle and passes on commit `8a1bb50`.
+- SQLite: `migrate:fresh --seed`, legacy upgrade tests with duplicate carts/payments, rollback/reapply, and 116 tests (797 assertions) pass locally.
+- MariaDB 10.11 / MySQL 8: CI workflow defines full migration/rollback/test jobs for both; results must be confirmed on the merged commit/PR. Local VM had no MySQL/MariaDB server.
 - `composer.json` pins the Composer platform PHP to 8.2.37 so the lock file stays installable on shared hosts running PHP 8.2 (no Symfony 8 / PHP 8.4-only packages).
 
 ## Table reference (key columns)
@@ -74,13 +75,14 @@ Laravel's default `password_reset_tokens` and `sessions` tables are also migrate
 ### Commerce
 - **carts** — user_id (nullable) or session_id. **cart_items** — cart_id, product_id, plan_id, variant_id, quantity, unit_price (informational; price is recalculated at checkout).
 - **discounts** — code (unique), type (`percent|fixed`), value, min_order_total, max_uses, used_count, starts_at, expires_at, is_active.
-- **orders** — order_number (unique), user_id, status, payment_status (`unpaid|pending|paid|refunded`), subtotal, discount_total, shipping_total, total, discount_code, customer_note, admin_note, billing_*, shipping_address (json), requires_shipping, placed_at, paid_at, completed_at.
+- **orders** — order_number (unique), user_id, status, payment_status (`unpaid|pending|paid|partially_refunded|refunded`), subtotal, discount_total, shipping_total, total, discount_code, customer_note, admin_note, billing_*, shipping_address (json), requires_shipping, shipping_method, idempotency_key (unique per user), idempotency_fingerprint, placed_at, paid_at, completed_at.
 - **order_items** — order_id, product_id, plan_id, variant_id, license_id, name, sku, type, unit_price, quantity, total, snapshot (json), download_access.
-- **payments** — order_id, provider (`manual|bank_transfer|zarinpal|other`), provider_ref, amount, status (`pending|verified|failed|cancelled|refunded`), payload (json), verified_at.
+- **payments** — order_id, provider (`manual|bank_transfer|zarinpal|other`), provider_ref (gateway authority), ref_id (verified gateway reference), amount, status (`pending|verified_pending_settlement|verified|failed|cancelled|refunded|duplicate`), payload (json), settlement_error, verified_at. Unique `(provider, provider_ref)`. **refund_items** — refund_id, order_item_id, quantity, amount.
 - **invoices** — order_id, user_id, invoice_number (unique), amount, status (`issued|paid|cancelled`), issued_at.
 - **inventory_movements** — product_id, variant_id, type (`in|out|adjustment`), quantity, reason, reference, user_id.
 - **shipments** — order_id, carrier, tracking_code, status (`pending|preparing|shipped|delivered|returned`), notes, shipped_at, delivered_at.
-- **return_requests** — order_id, user_id, reason, status (`requested|approved|rejected|received|refunded`), refund_amount, admin_note, resolved_at.
+- **return_requests** — order_id, user_id, reason, status (`requested|approved|rejected|received|refund_awaiting|refunded`), refund_amount, admin_note.
+- **refunds** — order_id, return_request_id (optional, same order), user_id, amount, status, reference, reason, confirmed_by, confirmed_at, notes.
 
 ### Licensing
 - **licenses** — product_id, user_id, order_item_id, plan_id, license_key (unique, format `NXR-XXXX-XXXX-XXXX-XXXX`), status (`active|revoked|suspended|expired`), type (`lifetime|subscription`), expires_at, max_activations, notes.
@@ -104,5 +106,8 @@ Laravel's default `password_reset_tokens` and `sessions` tables are also migrate
 - On-hand stock belongs to the variant when a variant is selected, otherwise to the product. Available stock = on-hand minus active `inventory_reservations`. Payment commits reservations and consumes stock; cancellation/expiry releases them.
 - Discounts use `discount_reservations`: max uses are checked under a lock on order creation, incremented in `used_count` only when the order is paid, and released when unpaid orders are cancelled.
 - `licenses.license_key` stores an encrypted value (`enc:` prefix) and `license_key_hash` stores the SHA-256 lookup hash. Legacy plaintext values remain readable and are encrypted on next save.
-- `refunds` stores confirmed refund records (amount, reference, confirmer, timestamp). Orders only become `refunded`/`partially_refunded` through `RefundService`.
-- Orders carry an optional `idempotency_key` unique per user to prevent duplicate checkout submissions.
+- `refunds` stores confirmed refund records (amount, reference, confirmer, timestamp) and `refund_items` stores item-level quantities/amounts. Partial refunds revoke only the refunded units; full refunds revoke remaining units. Orders only become `refunded`/`partially_refunded` through `RefundService`.
+- An order is `paid` only with verified payment evidence: manual admin confirmation or a gateway payment promoted from `verified_pending_settlement` to `verified` inside the settlement transaction. Settlement failures keep gateway evidence and `settlement_error` for retry/reconciliation.
+- Orders carry an optional `idempotency_key` unique per user plus `idempotency_fingerprint` to prevent duplicate checkout submissions and key reuse for different checkout data.
+- Discount reservations (`discount_reservations`) expire independently of stock reservations via `nexora:expire`; paid orders consume them once and never release them.
+- `users.two_factor_secret` and `two_factor_recovery_codes` are encrypted at rest; recovery codes are stored as SHA-256 hashes and consumed on use; `two_factor_last_timestep` rejects TOTP replay.

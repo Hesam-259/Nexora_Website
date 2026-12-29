@@ -1,4 +1,4 @@
-# Backup and Restore — reliability notes (v0.2.0-rc.1)
+# Backup and Restore — reliability notes (v0.2.0)
 
 `php artisan nexora:backup` now refuses to report success unless a non-empty database backup is inside the archive:
 
@@ -7,7 +7,7 @@
 - MySQL: requires `proc_open()` and a `mysqldump` binary; the database password is passed through `MYSQL_PWD` in the process environment, not as a command-line argument.
 - Validates the dump file and re-opens the finished ZIP to confirm the database entry exists and has size > 0.
 - Cleans temporary files and deletes partial archives on failure; returns a non-zero exit code.
-- Rotates old archives only after a verified success; backups live under `storage/app/backups` (git-ignored, outside the public web root).
+- Rotates old archives only after a verified success; backups live under `storage/app/backups` (git-ignored, outside the public web root), use unique timestamp+random filenames and are created with mode `0640`.
 
 If your shared host disables `proc_open()` or has no `mysqldump`, the command fails with a clear message. Use your hosting panel's database export and download `storage/app/public`, `storage/app/private` manually. Off-site backups remain the host/operator responsibility; no cloud provider is configured by default.
 
@@ -33,12 +33,13 @@ php artisan nexora:backup --keep=14
 
 What it does:
 
-- Creates `storage/app/backups/nexora-backup-YYYYMMDD-HHMMSS.zip`.
-- MySQL: runs `mysqldump --single-transaction --routines --triggers` and adds `database.sql` to the archive.
+- Creates `storage/app/backups/nexora-backup-YYYYMMDD-HHMMSS-xxxx.zip` with mode `0640` and prints its SHA-256.
+- MySQL: runs `mysqldump --single-transaction --routines --triggers` with the password passed via `MYSQL_PWD` and adds `database.sql` to the archive.
 - SQLite (local development): adds `database.sqlite` to the archive.
 - Adds all files from `storage/app/public` and `storage/app/private`.
-- Deletes old archives beyond `--keep` (default 14).
-- If `mysqldump` is unavailable or `exec()` is disabled, it prints a warning and the archive contains storage files only — use the hosting panel's database backup in that case.
+- Re-opens the archive to verify the database entry is non-empty; deletes partial archives on failure and returns non-zero.
+- Deletes old archives beyond `--keep` (default 14) only after a verified success.
+- If `mysqldump` is unavailable or `proc_open()` is disabled, the command fails cleanly — use the hosting panel's database backup in that case.
 
 The command is scheduled daily at 03:00 in `routes/console.php` when the Laravel scheduler cron is configured:
 
@@ -115,4 +116,4 @@ At least once before launch and after major changes, restore a backup into a sta
 
 - License keys and payment records live in the database; restoring an older database will lose orders, licenses and tickets created after that backup. Coordinate with customers if necessary.
 - Never commit backups, dumps, `.env` or uploaded private files to git (they are in `.gitignore`).
-- In this build VM, `mysqldump` is not available and only SQLite is used; the MySQL dump path has not been exercised here.
+- In the v0.2.0 verification VM, `mysqldump` was not available. The SQLite backup was created, extracted to a disposable directory, restored into a fresh database file, and the application booted and served pages successfully. The MySQL dump path still needs verification on a host with `mysqldump`.

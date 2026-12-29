@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Discount;
 use App\Models\Product;
 use App\Models\ProductPlan;
 use App\Models\ProductVariant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CartService
@@ -40,29 +42,43 @@ class CartService
         }
     }
 
-    /** Merge the guest cart into the user cart after login. */
+    /** Merge the guest cart into the user cart after login. Matches product, plan and variant exactly. */
     public function mergeOnLogin(int $userId): void
     {
         $sid = session('cart_session');
         if (! $sid) {
             return;
         }
-        $guest = Cart::where('session_id', $sid)->first();
-        if (! $guest) {
-            return;
-        }
-        $cart = $this->firstOrCreateCart(['user_id' => $userId]);
-        foreach ($guest->items as $item) {
-            $existing = $cart->items()->where('product_id', $item->product_id)->where('plan_id', $item->plan_id)->whereNull('variant_id')->when($item->variant_id, fn ($q) => $q->orWhere('variant_id', $item->variant_id))->first();
-            if ($existing) {
-                // Same maximum as normal cart operations.
-                $existing->update(['quantity' => min(100, (int) $existing->quantity + (int) $item->quantity)]);
-            } else {
-                $cart->items()->create($item->only(['product_id', 'plan_id', 'variant_id', 'quantity', 'unit_price']));
+
+        DB::transaction(function () use ($sid, $userId) {
+            $guest = Cart::where('session_id', $sid)->lockForUpdate()->first();
+            if (! $guest) {
+                return;
             }
-        }
-        $guest->items()->delete();
-        $guest->delete();
+            $cart = $this->firstOrCreateCart(['user_id' => $userId]);
+            Cart::whereKey($cart->id)->lockForUpdate()->first();
+
+            foreach ($guest->items()->orderBy('id')->get() as $item) {
+                $existing = $cart->items()
+                    ->where('product_id', $item->product_id)
+                    ->where(function ($q) use ($item) {
+                        $item->plan_id === null ? $q->whereNull('plan_id') : $q->where('plan_id', $item->plan_id);
+                    })
+                    ->where(function ($q) use ($item) {
+                        $item->variant_id === null ? $q->whereNull('variant_id') : $q->where('variant_id', $item->variant_id);
+                    })
+                    ->first();
+                if ($existing) {
+                    // Same maximum as normal cart operations.
+                    $existing->update(['quantity' => min(100, (int) $existing->quantity + (int) $item->quantity)]);
+                } else {
+                    $cart->items()->create($item->only(['product_id', 'plan_id', 'variant_id', 'quantity', 'unit_price']));
+                }
+            }
+            $guest->items()->delete();
+            $guest->delete();
+        });
+
         session()->forget('cart_session');
     }
 
@@ -77,46 +93,79 @@ class CartService
             return ['ok' => false, 'message' => $error ?? 'گزینه انتخاب‌شده معتبر نیست.'];
         }
 
-        $cart = $this->current();
-        $existing = $cart->items()->where('product_id', $product->id)->where('plan_id', $planId)->where('variant_id', $variantId)->first();
-        $newQuantity = $existing ? min(100, (int) $existing->quantity + $quantity) : $quantity;
-        if ($product->track_stock) {
-            $variant = $variantId ? ProductVariant::where('product_id', $product->id)->find($variantId) : null;
-            $available = $this->inventory->available($product, $variant);
-            if ($newQuantity > $available) {
-                return ['ok' => false, 'message' => 'موجودی کافی نیست. موجودی قابل خرید: '.$available];
+        return DB::transaction(function () use ($product, $planId, $variantId, $quantity, $price) {
+            $cart = $this->current();
+            Cart::whereKey($cart->id)->lockForUpdate()->first();
+            $existing = $cart->items()->where('product_id', $product->id)
+                ->where(fn ($q) => $planId === null ? $q->whereNull('plan_id') : $q->where('plan_id', $planId))
+                ->where(fn ($q) => $variantId === null ? $q->whereNull('variant_id') : $q->where('variant_id', $variantId))
+                ->lockForUpdate()
+                ->first();
+            $newQuantity = $existing ? min(100, (int) $existing->quantity + $quantity) : $quantity;
+            if ($product->track_stock) {
+                $variant = $variantId ? ProductVariant::where('product_id', $product->id)->find($variantId) : null;
+                $available = $this->inventory->available($product, $variant);
+                if ($newQuantity > $available) {
+                    return ['ok' => false, 'message' => 'موجودی کافی نیست. موجودی قابل خرید: '.$available];
+                }
             }
-        }
-        if ($existing) {
-            $existing->update(['quantity' => $newQuantity, 'unit_price' => $price]);
-        } else {
-            $cart->items()->create([
-                'product_id' => $product->id,
-                'plan_id' => $planId,
-                'variant_id' => $variantId,
-                'quantity' => $quantity,
-                'unit_price' => $price,
-            ]);
-        }
+            if ($existing) {
+                $existing->update(['quantity' => $newQuantity, 'unit_price' => $price]);
+            } else {
+                $cart->items()->create([
+                    'product_id' => $product->id,
+                    'plan_id' => $planId,
+                    'variant_id' => $variantId,
+                    'quantity' => $quantity,
+                    'unit_price' => $price,
+                ]);
+            }
 
-        return ['ok' => true, 'message' => 'به سبد خرید اضافه شد.'];
+            return ['ok' => true, 'message' => 'به سبد خرید اضافه شد.'];
+        });
     }
 
-    public function updateQuantity(int $itemId, int $quantity): void
+    public function updateQuantity(int $itemId, int $quantity): array
     {
-        $cart = $this->current();
-        $item = $cart->items()->whereKey($itemId)->firstOrFail();
-        if ($quantity <= 0) {
-            $item->delete();
+        return DB::transaction(function () use ($itemId, $quantity) {
+            $cart = $this->current();
+            Cart::whereKey($cart->id)->lockForUpdate()->first();
+            $item = $cart->items()->whereKey($itemId)->lockForUpdate()->firstOrFail();
+            if ($quantity <= 0) {
+                $item->delete();
 
-            return;
-        }
-        $item->update(['quantity' => min(100, $quantity)]);
+                return ['ok' => true, 'message' => 'محصول از سبد خرید حذف شد.'];
+            }
+            $quantity = min(100, $quantity);
+            $item->load('product', 'plan', 'variant');
+            $product = $item->product;
+            if (! $product || $product->status !== 'published' || ! $product->is_active) {
+                return ['ok' => false, 'message' => 'این محصول در حال حاضر قابل خرید نیست.'];
+            }
+            $price = $this->resolvePrice($product, $item->plan_id, $item->variant_id, $error);
+            if ($price === null) {
+                return ['ok' => false, 'message' => $error ?? 'گزینه انتخاب‌شده معتبر نیست.'];
+            }
+            if ($product->track_stock) {
+                $variant = $item->variant_id ? ProductVariant::where('product_id', $product->id)->find($item->variant_id) : null;
+                $available = $this->inventory->available($product, $variant);
+                if ($quantity > $available) {
+                    return ['ok' => false, 'message' => 'موجودی کافی نیست. موجودی قابل خرید: '.$available];
+                }
+            }
+            $item->update(['quantity' => $quantity, 'unit_price' => $price]);
+
+            return ['ok' => true, 'message' => 'سبد خرید به‌روزرسانی شد.'];
+        });
     }
 
     public function remove(int $itemId): void
     {
-        $this->current()->items()->whereKey($itemId)->delete();
+        DB::transaction(function () use ($itemId) {
+            $cart = $this->current();
+            Cart::whereKey($cart->id)->lockForUpdate()->first();
+            $cart->items()->whereKey($itemId)->delete();
+        });
     }
 
     public function clear(): void
@@ -151,7 +200,7 @@ class CartService
 
                 return null;
             }
-            if (in_array($plan->price_type, ['custom', 'contact'])) {
+            if (in_array($plan->price_type, ['custom', 'contact'], true)) {
                 $error = 'این طرح نیاز به استعلام قیمت دارد.';
 
                 return null;
@@ -191,14 +240,14 @@ class CartService
     public function applyDiscount(string $code): array
     {
         $code = strtoupper(trim($code));
-        $cart = $this->current();
+        $summary = $this->summary();
         $discount = Discount::where('code', $code)->first();
-        if (! $discount || ! $discount->isValidFor($cart->subtotal)) {
+        if (! $discount || ! $discount->isValidFor((int) $summary['subtotal'])) {
             return ['ok' => false, 'message' => 'کد تخفیف معتبر نیست یا شرایط استفاده را ندارد.'];
         }
         session(['discount_code' => $discount->code]);
 
-        return ['ok' => true, 'message' => 'کد تخفیف اعمال شد.', 'discount' => $discount->calculate($cart->subtotal)];
+        return ['ok' => true, 'message' => 'کد تخفیف اعمال شد.', 'discount' => $discount->calculate((int) $summary['subtotal'])];
     }
 
     public function removeDiscount(): void
@@ -223,10 +272,53 @@ class CartService
         return ['total' => 0, 'quote_required' => true];
     }
 
+    /**
+     * Canonical cart summary. Totals always use current database prices, never stored or
+     * client-side values. Stale item prices are updated and reported in price_changes.
+     */
     public function summary(): array
     {
         $cart = $this->current();
-        $subtotal = $cart->subtotal;
+        $subtotal = 0;
+        $count = 0;
+        $requiresShipping = false;
+        $priceChanges = [];
+        $issues = [];
+
+        foreach ($cart->items as $item) {
+            $count += max(0, (int) $item->quantity);
+            $product = $item->product;
+            $reason = null;
+            $price = null;
+            if (! $product || $product->status !== 'published' || ! $product->is_active) {
+                $reason = 'این محصول در حال حاضر قابل خرید نیست.';
+            } else {
+                $price = $this->resolvePrice($product, $item->plan_id, $item->variant_id, $reason);
+            }
+            if ($price === null) {
+                $item->setAttribute('unavailable', true);
+                $item->setAttribute('unavailable_reason', $reason ?? 'این محصول قابل خرید نیست.');
+                $issues[] = ['item_id' => $item->id, 'product_id' => $item->product_id, 'reason' => $item->unavailable_reason];
+
+                continue;
+            }
+            $item->setAttribute('unavailable', false);
+            if ((int) $item->unit_price !== $price) {
+                $priceChanges[] = [
+                    'item_id' => $item->id,
+                    'product_id' => $item->product_id,
+                    'old_price' => (int) $item->unit_price,
+                    'new_price' => $price,
+                ];
+                $item->unit_price = $price;
+                CartItem::whereKey($item->id)->update(['unit_price' => $price]);
+            }
+            $subtotal += $price * max(1, (int) $item->quantity);
+            if ($product->requires_shipping) {
+                $requiresShipping = true;
+            }
+        }
+
         $discountTotal = 0;
         $discount = null;
         if ($code = session('discount_code')) {
@@ -238,7 +330,6 @@ class CartService
                 $discount = null;
             }
         }
-        $requiresShipping = $cart->items->contains(fn ($item) => $item->product?->requires_shipping);
         $shipping = $this->shippingFor($requiresShipping);
 
         return [
@@ -251,7 +342,9 @@ class CartService
             'shipping_quote_required' => $shipping['quote_required'],
             'total' => max(0, $subtotal - $discountTotal + $shipping['total']),
             'requires_shipping' => $requiresShipping,
-            'count' => $cart->count,
+            'count' => $count,
+            'price_changes' => $priceChanges,
+            'issues' => $issues,
         ];
     }
 }

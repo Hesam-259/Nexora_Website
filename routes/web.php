@@ -72,6 +72,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/forgot-password', [Auth\PasswordResetLinkController::class, 'send'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/reset-password/{token}', [Auth\NewPasswordController::class, 'show'])->name('password.reset');
     Route::post('/reset-password', [Auth\NewPasswordController::class, 'reset'])->middleware('throttle:5,1')->name('password.store');
+    Route::get('/two-factor-challenge', [Auth\TwoFactorChallengeController::class, 'show'])->name('two-factor.challenge');
+    Route::post('/two-factor-challenge', [Auth\TwoFactorChallengeController::class, 'verify'])->middleware('throttle:10,1')->name('two-factor.verify');
 });
 Route::post('/logout', [Auth\LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
@@ -243,4 +245,10 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
     Route::post('/api-tokens', [Admin\ApiTokenController::class, 'store'])->name('api-tokens.store');
     Route::post('/api-tokens/{token}/revoke', [Admin\ApiTokenController::class, 'revoke'])->name('api-tokens.revoke');
     Route::get('/audit', [Admin\AuditLogController::class, 'index'])->name('audit.index');
+
+    // Administrator two-factor authentication (TOTP)
+    Route::get('/security', [Admin\SecurityController::class, 'show'])->name('security.show');
+    Route::post('/security/start', [Admin\SecurityController::class, 'start'])->name('security.start');
+    Route::post('/security/confirm', [Admin\SecurityController::class, 'confirm'])->name('security.confirm');
+    Route::post('/security/disable', [Admin\SecurityController::class, 'disable'])->name('security.disable');
 });

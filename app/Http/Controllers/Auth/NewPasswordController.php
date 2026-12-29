@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -32,6 +33,9 @@ class NewPasswordController extends Controller
 
         $status = Password::reset($data, function (User $user, string $password) {
             $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
+            // Invalidate all existing sessions and API tokens for this account.
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+            $user->apiTokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
             event(new PasswordReset($user));
         });
 

@@ -13,7 +13,7 @@ class Order extends Model
         'order_number', 'user_id', 'status', 'payment_status', 'subtotal', 'discount_total',
         'shipping_total', 'total', 'discount_code', 'customer_note', 'admin_note', 'billing_name',
         'billing_email', 'billing_phone', 'shipping_address', 'requires_shipping', 'placed_at',
-        'paid_at', 'completed_at', 'shipping_method', 'idempotency_key',
+        'paid_at', 'completed_at', 'shipping_method', 'idempotency_key', 'idempotency_fingerprint',
     ];
 
     protected function casts(): array
@@ -79,6 +79,18 @@ class Order extends Model
             'pending' => 'در انتظار پرداخت',
             'refunded' => 'بازپرداخت‌شده',
             'partially_refunded' => 'بازپرداخت جزئی',
+            default => 'پرداخت‌نشده',
+        };
+    }
+
+    public function getPaymentStatusRawLabelAttribute(): string
+    {
+        return match ($this->payment_status) {
+            'paid' => 'پرداخت‌شده',
+            'pending' => 'در انتظار پرداخت',
+            'refunded' => 'بازپرداخت‌شده',
+            'partially_refunded' => 'بازپرداخت جزئی',
+            'paid_pending_settlement' => 'تأیید درگاه، در انتظار تسویه سفارش',
             default => 'پرداخت‌نشده',
         };
     }

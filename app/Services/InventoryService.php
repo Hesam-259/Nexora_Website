@@ -121,6 +121,15 @@ class InventoryService
         }
     }
 
+    /** Release active reservations when the owning order row no longer exists. */
+    public function releaseOrderByOrderId(int $orderId): void
+    {
+        $reservations = InventoryReservation::where('order_id', $orderId)->where('status', 'active')->get();
+        foreach ($reservations as $reservation) {
+            $reservation->update(['status' => 'released']);
+        }
+    }
+
     /** Manually adjust variant or product stock. */
     public function adjust(Product $product, ?ProductVariant $variant, string $type, int $quantity, string $reason, ?int $userId = null): array
     {

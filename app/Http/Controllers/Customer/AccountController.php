@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
@@ -42,9 +44,19 @@ class AccountController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [], ['current_password' => 'رمز عبور فعلی', 'password' => 'رمز عبور جدید']);
 
-        Auth::user()->update(['password' => Hash::make($data['password'])]);
+        $user = Auth::user();
+        $user->update([
+            'password' => Hash::make($data['password']),
+            'remember_token' => Str::random(60),
+        ]);
+        // Invalidate every other session and revoke API tokens after a password change.
+        DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->where('id', '!=', session()->getId())
+            ->delete();
+        $user->apiTokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
-        return back()->with('success', 'رمز عبور تغییر کرد.');
+        return back()->with('success', 'رمز عبور تغییر کرد و سایر نشست‌ها بسته شدند.');
     }
 
     public function storeAddress(Request $request)
