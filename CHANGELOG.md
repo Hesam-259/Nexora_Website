@@ -25,7 +25,8 @@
 ### Database and migration safety
 - Hardening migration now reconciles duplicate legacy carts (merge items by product/plan/variant, cap quantities at 100) before adding unique indexes; null owners remain allowed.
 - New migration `2026_12_29_000001_payment_settlement_and_refunds.php`: `payments.ref_id/settlement_error`, unique `(provider, provider_ref)` after duplicate reconciliation, `orders.idempotency_fingerprint`, `refund_items` table; reversible.
-- New migration `2026_12_29_000002_add_two_factor_hardening_columns.php`: 2FA confirmation, encrypted recovery codes and replay timestep.
+- New migration `2026_12_29_000002_add_two_factor_hardening_columns.php`: 2FA confirmation, encrypted recovery codes and replay timestep; widens `two_factor_secret` to text for encrypted values.
+- Payment migration widens `payments.status` from 20 to 40 characters for `verified_pending_settlement` (with rollback normalization).
 - Upgrade tests use a separate legacy SQLite database populated with duplicate carts/payments and verify rollback/reapply.
 
 ### Security and accounts

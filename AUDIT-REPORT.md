@@ -34,6 +34,7 @@ in the actual code before fixing. Additional defects were found independently an
 | X-E5 | P1 | Administrator authentication | 2FA fields existed without a working flow | Administrators could not enable second factor | Implemented TOTP enrollment, confirmation, hashed one-time recovery codes, replay protection, login challenge and disable flow with encrypted secret storage | `TwoFactorAuthTest` |
 | X-E6 | P1 | Payment references | Duplicate provider references could be recorded across orders | Duplicate/ambiguous reconciliation, double-credit risk | Unique index plus friendly service validation | `PaymentStateMachineTest` |
 | X-E7 | P2 | `PaymentController`/admin view | Settlement errors were only in logs | Staff could not see required manual review | `payments.settlement_error` surfaced in admin order payment history | `PaymentStateMachineTest`; view inspection |
+| X-DB1 | P1 | `payments.status`, `users.two_factor_secret` column lengths | Original 20-char status could not hold `verified_pending_settlement` and encrypted TOTP secrets exceeded 255 chars; SQLite does not enforce lengths, so CI MySQL/MariaDB caught it | Payment settlement errors and 2FA enrollment failed in MySQL strict mode | Widened `payments.status` to 40 chars and `users.two_factor_secret` to text in the new migrations, with rollback normalization | `PaymentStateMachineTest`, `TwoFactorAuthTest`, `MigrationUpgradeTest`; verified by MySQL 8/MariaDB 10.11 CI |
 
 ## 3. Migrations added/changed
 

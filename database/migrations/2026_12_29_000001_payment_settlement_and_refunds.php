@@ -10,6 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('payments', function (Blueprint $table) {
+            // verified_pending_settlement is longer than the original 20-character column.
+            $table->string('status', 40)->default('pending')->change();
             $table->string('ref_id', 191)->nullable()->after('provider_ref');
             $table->text('settlement_error')->nullable()->after('payload');
         });
@@ -86,6 +88,13 @@ return new class extends Migration
         Schema::table('payments', function (Blueprint $table) {
             $table->dropUnique('payments_provider_ref_unique');
             $table->dropColumn(['ref_id', 'settlement_error']);
+        });
+
+        // Shrink the status column back to its original size after normalising long values
+        // that cannot exist in the old schema.
+        DB::table('payments')->where('status', 'verified_pending_settlement')->update(['status' => 'pending']);
+        Schema::table('payments', function (Blueprint $table) {
+            $table->string('status', 20)->default('pending')->change();
         });
     }
 };
