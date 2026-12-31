@@ -56,7 +56,7 @@
                             <td>
                                 <div class="flex items-center justify-end gap-1">
                                     <a href="{{ route('admin.'.$route.'.edit', $item) }}" class="btn btn-ghost btn-xs">ویرایش</a>
-                                    <form method="POST" action="{{ route('admin.'.$route.'.destroy', $item) }}" onsubmit="return confirm('آیا از حذف این مورد مطمئن هستید؟')">
+                                    <form method="POST" action="{{ route('admin.'.$route.'.destroy', $item) }}" data-confirm="آیا از حذف این مورد مطمئن هستید؟">
                                         @csrf @method('DELETE')
                                         <button class="btn btn-ghost btn-xs text-danger">حذف</button>
                                     </form>

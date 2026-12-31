@@ -72,7 +72,7 @@
                             <p class="font-bold">{{ $addr->title ?: 'نشانی' }} — {{ $addr->recipient_name }} <bdi dir="ltr">{{ $addr->phone }}</bdi></p>
                             <p class="text-muted mt-1 leading-6">{{ $addr->province }} {{ $addr->city }} — {{ $addr->address }}</p>
                         </div>
-                        <form method="POST" action="{{ route('dashboard.addresses.delete', $addr->id) }}" onsubmit="return confirm('این نشانی حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                        <form method="POST" action="{{ route('dashboard.addresses.delete', $addr->id) }}" data-confirm="این نشانی حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                     </div>
                 @empty
                     <p class="text-sm text-muted">هنوز نشانی ذخیره نکرده‌اید.</p>

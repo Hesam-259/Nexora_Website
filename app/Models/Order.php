@@ -14,6 +14,7 @@ class Order extends Model
         'shipping_total', 'total', 'discount_code', 'customer_note', 'admin_note', 'billing_name',
         'billing_email', 'billing_phone', 'shipping_address', 'requires_shipping', 'placed_at',
         'paid_at', 'completed_at', 'shipping_method', 'idempotency_key', 'idempotency_fingerprint',
+        'idempotency_request_fingerprint',
     ];
 
     protected function casts(): array

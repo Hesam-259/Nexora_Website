@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\AuditLogger;
 use App\Services\TotpService;
+use App\Services\TwoFactorService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -43,7 +44,7 @@ class SecurityController extends Controller
         return back()->with('success', 'کلید محرمانه ایجاد شد. آن را در برنامه احراز هویت ثبت کنید و کد ۶ رقمی را تأیید کنید.');
     }
 
-    public function confirm(Request $request, TotpService $totp)
+    public function confirm(Request $request, TotpService $totp, TwoFactorService $twoFactor)
     {
         $user = $request->user();
         if ($user->two_factor_enabled || empty($user->two_factor_secret)) {
@@ -52,14 +53,18 @@ class SecurityController extends Controller
         $data = $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'کد ۶ رقمی']);
         $timestep = $totp->verify((string) $user->two_factor_secret, $data['code']);
         if ($timestep === null) {
+            AuditLogger::log('security.2fa.confirm_failed', 'کد تأیید نامعتبر در فعال‌سازی تأیید دومرحله‌ای', $user);
+
             return back()->withErrors(['code' => 'کد واردشده معتبر نیست. ساعت دستگاه را بررسی کنید و دوباره تلاش کنید.']);
+        }
+        if (! $twoFactor->consumeTotp($user, $timestep)) {
+            return back()->withErrors(['code' => 'این کد قبلاً استفاده شده است. کد جدید را وارد کنید.']);
         }
 
         $plainCodes = $totp->generateRecoveryCodes();
         $user->forceFill([
             'two_factor_enabled' => true,
             'two_factor_confirmed_at' => now(),
-            'two_factor_last_timestep' => $timestep,
             'two_factor_recovery_codes' => $totp->hashRecoveryCodes($plainCodes),
         ])->save();
         AuditLogger::log('security.2fa.enable', 'فعال‌سازی تأیید دومرحله‌ای', $user);
@@ -68,7 +73,7 @@ class SecurityController extends Controller
         return redirect()->route('admin.security.show')->with('success', 'تأیید دومرحله‌ای فعال شد. کدهای بازیابی را در جای امن نگه دارید؛ این کدها فقط یک بار نمایش داده می‌شوند.');
     }
 
-    public function disable(Request $request, TotpService $totp)
+    public function disable(Request $request, TotpService $totp, TwoFactorService $twoFactor)
     {
         $user = $request->user();
         $data = $request->validate([
@@ -76,19 +81,17 @@ class SecurityController extends Controller
             'code' => ['required', 'string', 'max:50'],
         ], [], ['password' => 'رمز عبور', 'code' => 'کد تأیید']);
         if (! Hash::check($data['password'], $user->password)) {
+            AuditLogger::log('security.2fa.disable_failed', 'تلاش ناموفق برای غیرفعال‌سازی تأیید دومرحله‌ای', $user);
+
             return back()->withErrors(['password' => 'رمز عبور نادرست است.']);
         }
         $valid = $totp->verify((string) $user->two_factor_secret, $data['code']) !== null;
-        if (! $valid) {
-            $hash = $totp->hashRecoveryCode($data['code']);
-            foreach ((array) ($user->two_factor_recovery_codes ?? []) as $stored) {
-                if (is_string($stored) && hash_equals($stored, $hash)) {
-                    $valid = true;
-                    break;
-                }
-            }
+        if (! $valid && $twoFactor->consumeRecoveryCode($user, $data['code'])) {
+            $valid = true;
         }
         if (! $valid) {
+            AuditLogger::log('security.2fa.disable_failed', 'کد نامعتبر برای غیرفعال‌سازی تأیید دومرحله‌ای', $user);
+
             return back()->withErrors(['code' => 'کد تأیید یا کد بازیابی نامعتبر است.']);
         }
         $user->forceFill([

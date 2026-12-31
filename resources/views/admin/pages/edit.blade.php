@@ -73,7 +73,7 @@
                         <form method="POST" action="{{ route('admin.pages.sections.reorder', [$page, $section, 'up']) }}">@csrf<button class="btn btn-ghost btn-xs" @disabled($loop->first) title="انتقال به بالا">↑ بالا</button></form>
                         <form method="POST" action="{{ route('admin.pages.sections.reorder', [$page, $section, 'down']) }}">@csrf<button class="btn btn-ghost btn-xs" @disabled($loop->last) title="انتقال به پایین">↓ پایین</button></form>
                         <form method="POST" action="{{ route('admin.pages.sections.toggle', [$page, $section]) }}">@csrf<button class="btn btn-secondary btn-xs">{{ $section->is_visible ? 'مخفی کردن' : 'نمایش' }}</button></form>
-                        <form method="POST" action="{{ route('admin.pages.sections.delete', [$page, $section]) }}" onsubmit="return confirm('این بخش و محتوای آن حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف بخش</button></form>
+                        <form method="POST" action="{{ route('admin.pages.sections.delete', [$page, $section]) }}" data-confirm="این بخش و محتوای آن حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف بخش</button></form>
                     </div>
                 </div>
 
@@ -161,7 +161,7 @@
                             <p class="font-medium">نسخه #{{ fa_num($rev->id) }} — {{ $rev->note ?: 'بدون یادداشت' }}</p>
                             <p class="text-muted mt-0.5">{{ $rev->user?->name ?? 'سیستم' }} — {{ jalali_datetime($rev->created_at) }}</p>
                         </div>
-                        <form method="POST" action="{{ route('admin.pages.revisions.restore', [$page, $rev]) }}" onsubmit="return confirm('صفحه به این نسخه بازگردانده شود؟ ابتدا از وضعیت فعلی یک نسخه پشتیبان ثبت می‌شود.')">@csrf<button class="btn btn-secondary btn-xs">بازگردانی</button></form>
+                        <form method="POST" action="{{ route('admin.pages.revisions.restore', [$page, $rev]) }}" data-confirm="صفحه به این نسخه بازگردانده شود؟ ابتدا از وضعیت فعلی یک نسخه پشتیبان ثبت می‌شود.">@csrf<button class="btn btn-secondary btn-xs">بازگردانی</button></form>
                     </div>
                 @empty
                     <p class="text-sm text-muted">هنوز نسخه‌ای ثبت نشده است. با هر ذخیره (در صورت تیک «ثبت نسخه») یا به‌صورت دستی، نسخه ثبت می‌شود.</p>

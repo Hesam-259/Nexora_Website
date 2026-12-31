@@ -11,7 +11,7 @@
     </main>
     @include('partials.footer')
     @include('partials.toasts')
-    <script>document.documentElement.classList.remove('no-js');</script>
+    <script nonce="{{ $cspNonce ?? '' }}">document.documentElement.classList.remove('no-js');</script>
     @stack('scripts')
 </body>
 </html>

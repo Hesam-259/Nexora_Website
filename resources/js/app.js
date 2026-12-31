@@ -177,3 +177,44 @@ window.addEventListener('scroll', () => {
         scrolling = false;
     });
 });
+
+/* ---------- Declarative confirmation (CSP-safe replacement for inline onsubmit) ---------- */
+document.addEventListener('submit', (event) => {
+    const form = event.target.closest('form[data-confirm]');
+    if (form && !window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+});
+
+/* ---------- Refund items form helper ---------- */
+document.querySelectorAll('form[data-refund-form]').forEach((form) => {
+    const updateTotal = () => {
+        let total = 0;
+        form.querySelectorAll('[data-refund-row]').forEach((row) => {
+            const selected = row.querySelector('[data-refund-selected]');
+            const qtyInput = row.querySelector('[data-refund-qty]');
+            const amountInput = row.querySelector('[data-refund-amount]');
+            if (!qtyInput || !amountInput) return;
+            const qty = parseInt(qtyInput.value || '0', 10) || 0;
+            if (qty <= 0) return;
+            if (selected && !selected.checked) return;
+            total += parseInt(amountInput.value || '0', 10) || 0;
+        });
+        const display = form.querySelector('[data-refund-total-display]');
+        if (display) display.textContent = total.toLocaleString('fa-IR');
+    };
+    form.addEventListener('input', (event) => {
+        const target = event.target;
+        if (target.matches('[data-refund-qty]')) {
+            const row = target.closest('[data-refund-row]');
+            const amountInput = row?.querySelector('[data-refund-amount]');
+            const unitPrice = parseInt(row?.dataset.refundUnitPrice || '0', 10) || 0;
+            const qty = parseInt(target.value || '0', 10) || 0;
+            if (amountInput) amountInput.value = qty > 0 ? qty * unitPrice : 0;
+        }
+        updateTotal();
+    });
+    form.addEventListener('change', updateTotal);
+    updateTotal();
+});

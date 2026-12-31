@@ -224,7 +224,7 @@ class ProductController extends Controller
                 $attributes[] = trim($parts[0]);
             }
         }
-        $variant = $variant = $product->variants()->create([
+        $variant = $product->variants()->create([
             'name' => $data['name'],
             'sku' => $data['sku'] ?? null,
             'price' => $data['price'] ?? null,

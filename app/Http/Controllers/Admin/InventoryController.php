@@ -15,7 +15,9 @@ class InventoryController extends Controller
     public function index(Request $request)
     {
         abort_unless(auth()->user()->hasPermission('inventory.manage'), 403);
-        $query = Product::whereIn('type', ['hardware', 'hybrid', 'bundle'])->orWhere('track_stock', true)->with('variants');
+        $query = Product::where(function ($sub) {
+            $sub->whereIn('type', ['hardware', 'hybrid', 'bundle'])->orWhere('track_stock', true);
+        })->with('variants');
         if ($q = trim((string) $request->get('q'))) {
             $query->where('name', 'like', "%{$q}%");
         }

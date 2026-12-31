@@ -49,8 +49,9 @@ class CartService
         if (! $sid) {
             return;
         }
+        $notices = [];
 
-        DB::transaction(function () use ($sid, $userId) {
+        DB::transaction(function () use ($sid, $userId, &$notices) {
             $guest = Cart::where('session_id', $sid)->lockForUpdate()->first();
             if (! $guest) {
                 return;
@@ -59,6 +60,21 @@ class CartService
             Cart::whereKey($cart->id)->lockForUpdate()->first();
 
             foreach ($guest->items()->orderBy('id')->get() as $item) {
+                $product = Product::find($item->product_id);
+                $error = null;
+                $price = null;
+                if (! $product || $product->status !== 'published' || ! $product->is_active || ! $product->is_purchasable) {
+                    $notices[] = 'یک محصول سبد خرید مهمان در حال حاضر قابل خرید نیست و به سبد شما اضافه نشد.';
+
+                    continue;
+                }
+                $price = $this->resolvePrice($product, $item->plan_id ? (int) $item->plan_id : null, $item->variant_id ? (int) $item->variant_id : null, $error);
+                if ($price === null) {
+                    $notices[] = 'یکی از اقلام سبد خرید مهمان قابل خرید نیست و اضافه نشد: '.($error ?? 'گزینه انتخاب‌شده نامعتبر است.');
+
+                    continue;
+                }
+
                 $existing = $cart->items()
                     ->where('product_id', $item->product_id)
                     ->where(function ($q) use ($item) {
@@ -67,12 +83,39 @@ class CartService
                     ->where(function ($q) use ($item) {
                         $item->variant_id === null ? $q->whereNull('variant_id') : $q->where('variant_id', $item->variant_id);
                     })
+                    ->lockForUpdate()
                     ->first();
+
+                $mergedQuantity = min(100, (int) ($existing?->quantity ?? 0) + (int) $item->quantity);
+                if ($product->track_stock) {
+                    $variant = $item->variant_id ? ProductVariant::where('product_id', $product->id)->find($item->variant_id) : null;
+                    $available = $this->inventory->available($product, $variant);
+                    if ($available <= 0) {
+                        $notices[] = 'موجودی «'.$product->name.'» تمام شده و این قلم به سبد شما اضافه نشد.';
+
+                        continue;
+                    }
+                    if ($mergedQuantity > $available) {
+                        $mergedQuantity = $available;
+                        $notices[] = 'تعداد «'.$product->name.'» بر اساس موجودی به '.$available.' کاهش یافت.';
+                    }
+                }
+                if ($mergedQuantity < 1) {
+                    continue;
+                }
                 if ($existing) {
-                    // Same maximum as normal cart operations.
-                    $existing->update(['quantity' => min(100, (int) $existing->quantity + (int) $item->quantity)]);
+                    if ($mergedQuantity !== (int) $existing->quantity) {
+                        $notices[] = 'تعداد «'.$product->name.'» در سبد خرید به '.$mergedQuantity.' تنظیم شد.';
+                    }
+                    $existing->update(['quantity' => $mergedQuantity, 'unit_price' => $price]);
                 } else {
-                    $cart->items()->create($item->only(['product_id', 'plan_id', 'variant_id', 'quantity', 'unit_price']));
+                    $cart->items()->create([
+                        'product_id' => $item->product_id,
+                        'plan_id' => $item->plan_id,
+                        'variant_id' => $item->variant_id,
+                        'quantity' => $mergedQuantity,
+                        'unit_price' => $price,
+                    ]);
                 }
             }
             $guest->items()->delete();
@@ -80,6 +123,9 @@ class CartService
         });
 
         session()->forget('cart_session');
+        if ($notices !== []) {
+            session()->flash('cart_merge_notices', array_values(array_unique($notices)));
+        }
     }
 
     public function add(Product $product, ?int $planId = null, ?int $variantId = null, int $quantity = 1): array
@@ -312,6 +358,19 @@ class CartService
                 ];
                 $item->unit_price = $price;
                 CartItem::whereKey($item->id)->update(['unit_price' => $price]);
+            }
+            if ($product->track_stock) {
+                $variant = $item->variant_id ? ProductVariant::where('product_id', $product->id)->find($item->variant_id) : null;
+                $available = $this->inventory->available($product, $variant);
+                $item->setAttribute('available_quantity', $available);
+                if ((int) $item->quantity > $available) {
+                    $reason = 'موجودی کافی نیست. موجودی قابل خرید: '.$available;
+                    $item->setAttribute('unavailable', true);
+                    $item->setAttribute('unavailable_reason', $reason);
+                    $issues[] = ['item_id' => $item->id, 'product_id' => $item->product_id, 'reason' => $reason];
+
+                    continue;
+                }
             }
             $subtotal += $price * max(1, (int) $item->quantity);
             if ($product->requires_shipping) {

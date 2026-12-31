@@ -31,7 +31,7 @@
                                         <p class="font-medium">{{ $activation->device_name ?: 'دستگاه بدون نام' }} <span class="text-xs text-muted" dir="ltr">({{ $activation->os ?: 'نامشخص' }})</span></p>
                                         <p class="text-xs text-muted mt-0.5">شناسه: <bdi dir="ltr">{{ $activation->device_id }}</bdi> — فعال‌سازی: {{ jalali($activation->activated_at) }} — آخرین اتصال: {{ jalali($activation->last_seen_at) }}</p>
                                     </div>
-                                    <form method="POST" action="{{ route('dashboard.licenses.deactivate', [$license, $activation->id]) }}" onsubmit="return confirm('آیا از غیرفعال‌سازی این دستگاه مطمئن هستید؟')">
+                                    <form method="POST" action="{{ route('dashboard.licenses.deactivate', [$license, $activation->id]) }}" data-confirm="آیا از غیرفعال‌سازی این دستگاه مطمئن هستید؟">
                                         @csrf
                                         <button class="btn btn-ghost btn-xs text-danger">غیرفعال‌سازی دستگاه</button>
                                     </form>

@@ -26,7 +26,7 @@
 <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 <link rel="preload" href="{{ asset('fonts/Vazirmatn-Variable.woff2') }}" as="font" type="font/woff2" crossorigin>
 @stack('head')
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     (function () {
         try {
             var t = localStorage.getItem('nexora-theme');
@@ -38,7 +38,7 @@
     })();
 </script>
 @vite(['resources/css/app.css', 'resources/js/app.js'])
-<script type="application/ld+json">
+<script type="application/ld+json" nonce="{{ $cspNonce ?? '' }}">
 {
     "@@context": "https://schema.org",
     "@type": "Organization",

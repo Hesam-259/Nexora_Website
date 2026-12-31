@@ -41,6 +41,10 @@ class RefundService
                 throw new \RuntimeException('فقط سفارش پرداخت‌شده قابل بازپرداخت است.');
             }
 
+            if (Refund::where('order_id', $order->id)->where('reference', trim($reference))->exists()) {
+                throw new \RuntimeException('این شماره مرجع بازپرداخت قبلاً برای این سفارش ثبت شده است.');
+            }
+
             $paid = (int) Payment::where('order_id', $order->id)->whereIn('status', ['verified', 'refunded'])->sum('amount');
             if ($paid <= 0) {
                 $paid = (int) $order->total;
@@ -71,7 +75,7 @@ class RefundService
                 'user_id' => $order->user_id,
                 'amount' => $amount,
                 'status' => 'completed',
-                'reference' => $reference,
+                'reference' => trim($reference),
                 'reason' => $reason,
                 'confirmed_by' => $confirmedBy,
                 'confirmed_at' => now(),
@@ -119,53 +123,130 @@ class RefundService
     }
 
     /**
+     * Resolve and validate refund item allocations.
+     *
+     * Duplicate order_item_id entries are aggregated; aggregate quantity and amount are validated
+     * against the remaining refundable units and value. When the financial refund is complete,
+     * every remaining refundable unit of every order item is added to the allocation so no
+     * purchased entitlement stays active after a full refund.
+     *
      * @return array<int, array{order_item: OrderItem, quantity: int, amount: int}>
      */
     private function resolveRefundLines(Order $order, array $items, bool $isFullRefund, int $amount): array
     {
-        $orderItems = $order->items()->get()->keyBy('id');
-        $lines = [];
+        $orderItems = OrderItem::where('order_id', $order->id)->lockForUpdate()->get()->keyBy('id');
+        $priorQuantities = $this->refundedQuantities($orderItems->keys()->all());
+        $priorAmounts = $this->refundedAmounts($orderItems->keys()->all());
+        $map = [];
 
-        if ($items !== []) {
-            foreach ($items as $entry) {
-                $itemId = (int) ($entry['order_item_id'] ?? 0);
-                $quantity = (int) ($entry['quantity'] ?? 0);
-                $orderItem = $orderItems->get($itemId);
-                if (! $orderItem) {
-                    throw new \RuntimeException('قلم سفارش انتخاب‌شده به این سفارش تعلق ندارد.');
-                }
-                if ($quantity < 1 || $quantity > (int) $orderItem->quantity) {
-                    throw new \RuntimeException('تعداد بازپرداخت برای قلم سفارش نامعتبر است.');
-                }
-                $alreadyRefunded = $this->refundedQuantity($orderItem->id);
-                if ($alreadyRefunded + $quantity > (int) $orderItem->quantity) {
-                    throw new \RuntimeException('تعداد بازپرداخت از تعداد خریداری‌نشده بیشتر است.');
-                }
-                $lineAmount = array_key_exists('amount', $entry) && $entry['amount'] !== null
-                    ? (int) $entry['amount']
-                    : (int) floor($orderItem->total * $quantity / max(1, (int) $orderItem->quantity));
-                if ($lineAmount < 0) {
-                    throw new \RuntimeException('مبلغ قلم بازپرداخت نامعتبر است.');
-                }
-                $lines[] = ['order_item' => $orderItem, 'quantity' => $quantity, 'amount' => $lineAmount];
+        foreach ($items as $entry) {
+            $itemId = (int) ($entry['order_item_id'] ?? 0);
+            $quantity = (int) ($entry['quantity'] ?? 0);
+            $orderItem = $orderItems->get($itemId);
+            if (! $orderItem) {
+                throw new \RuntimeException('قلم سفارش انتخاب‌شده به این سفارش تعلق ندارد.');
             }
+            if ($quantity < 1) {
+                throw new \RuntimeException('تعداد بازپرداخت برای قلم سفارش نامعتبر است.');
+            }
+
+            $remainingQty = (int) $orderItem->quantity - (int) ($priorQuantities[$itemId] ?? 0);
+            $remainingValue = max(0, (int) $orderItem->total - (int) ($priorAmounts[$itemId] ?? 0));
+            if ($quantity > $remainingQty) {
+                throw new \RuntimeException('تعداد بازپرداخت از تعداد باقی‌مانده قابل بازپرداخت بیشتر است.');
+            }
+
+            $hasAmount = array_key_exists('amount', $entry) && $entry['amount'] !== null && $entry['amount'] !== '';
+            $lineAmount = $hasAmount
+                ? (int) $entry['amount']
+                : (int) floor($remainingValue * $quantity / max(1, $remainingQty));
+            if ($lineAmount < 0) {
+                throw new \RuntimeException('مبلغ قلم بازپرداخت نامعتبر است.');
+            }
+
+            if (! isset($map[$itemId])) {
+                $map[$itemId] = ['quantity' => 0, 'amount' => 0];
+            }
+            $map[$itemId]['quantity'] += $quantity;
+            $map[$itemId]['amount'] += $lineAmount;
+        }
+
+        // Validate aggregated totals (catches duplicate entries for the same order item).
+        foreach ($map as $itemId => $line) {
+            $orderItem = $orderItems->get($itemId);
+            $remainingQty = (int) $orderItem->quantity - (int) ($priorQuantities[$itemId] ?? 0);
+            $remainingValue = max(0, (int) $orderItem->total - (int) ($priorAmounts[$itemId] ?? 0));
+            if ($line['quantity'] > $remainingQty) {
+                throw new \RuntimeException('تعداد بازپرداخت از تعداد باقی‌مانده قابل بازپرداخت بیشتر است.');
+            }
+            if ($line['amount'] > $remainingValue) {
+                throw new \RuntimeException('مبلغ قلم بازپرداخت از ارزش باقی‌مانده آن بیشتر است.');
+            }
+        }
+
+        if ($isFullRefund) {
+            // A complete financial refund must reconcile every remaining refundable unit.
+            foreach ($orderItems as $itemId => $orderItem) {
+                $coveredQty = (int) ($map[$itemId]['quantity'] ?? 0);
+                $coveredAmount = (int) ($map[$itemId]['amount'] ?? 0);
+                $remainingQty = (int) $orderItem->quantity - (int) ($priorQuantities[$itemId] ?? 0) - $coveredQty;
+                if ($remainingQty <= 0) {
+                    continue;
+                }
+                $remainingValue = max(0, (int) $orderItem->total - (int) ($priorAmounts[$itemId] ?? 0) - $coveredAmount);
+                $map[$itemId] = [
+                    'quantity' => $coveredQty + $remainingQty,
+                    'amount' => $coveredAmount + $remainingValue,
+                ];
+            }
+        }
+
+        $lines = [];
+        foreach ($map as $itemId => $line) {
+            if ($line['quantity'] <= 0) {
+                continue;
+            }
+            $lines[] = [
+                'order_item' => $orderItems->get($itemId),
+                'quantity' => (int) $line['quantity'],
+                'amount' => (int) $line['amount'],
+            ];
+        }
+
+        // For a partial financial refund, item allocations cannot exceed the refunded amount.
+        // For a full refund, order-level discounts/shipping reconcile the difference.
+        if (! $isFullRefund) {
             $sum = array_sum(array_column($lines, 'amount'));
             if ($sum > $amount) {
                 throw new \RuntimeException('جمع مبلغ اقلام بازپرداخت از مبلغ کل بازپرداخت بیشتر است.');
             }
-        } elseif ($isFullRefund) {
-            // Full refund without explicit items: treat every remaining unit as refunded.
-            foreach ($orderItems as $orderItem) {
-                $remainingQty = (int) $orderItem->quantity - $this->refundedQuantity($orderItem->id);
-                if ($remainingQty <= 0) {
-                    continue;
-                }
-                $lineAmount = (int) floor($orderItem->total * $remainingQty / max(1, (int) $orderItem->quantity));
-                $lines[] = ['order_item' => $orderItem, 'quantity' => $remainingQty, 'amount' => $lineAmount];
-            }
         }
 
         return $lines;
+    }
+
+    /** @param array<int, int|string> $orderItemIds @return array<int, int> */
+    private function refundedQuantities(array $orderItemIds): array
+    {
+        return RefundItem::whereIn('order_item_id', $orderItemIds)
+            ->whereHas('refund', fn ($q) => $q->where('status', 'completed'))
+            ->selectRaw('order_item_id, SUM(quantity) as total')
+            ->groupBy('order_item_id')
+            ->pluck('total', 'order_item_id')
+            ->map(fn ($v) => (int) $v)
+            ->all();
+    }
+
+    /** @param array<int, int|string> $orderItemIds @return array<int, int> */
+    private function refundedAmounts(array $orderItemIds): array
+    {
+        return RefundItem::whereIn('order_item_id', $orderItemIds)
+            ->whereHas('refund', fn ($q) => $q->where('status', 'completed'))
+            ->selectRaw('order_item_id, SUM(amount) as total')
+            ->groupBy('order_item_id')
+            ->pluck('total', 'order_item_id')
+            ->map(fn ($v) => (int) $v)
+            ->all();
     }
 
     private function refundedQuantity(int $orderItemId): int

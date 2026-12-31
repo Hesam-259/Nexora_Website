@@ -46,7 +46,7 @@
                             <td class="text-xs text-muted">{{ $token->last_used_at ? jalali_datetime($token->last_used_at) : '—' }}</td>
                             <td class="text-xs text-muted">{{ $token->expires_at ? jalali($token->expires_at) : '—' }}</td>
                             <td><span class="badge {{ $token->isUsable() ? 'badge-success' : 'badge-danger' }}">{{ $token->revoked_at ? 'لغوشده' : ($token->isUsable() ? 'فعال' : 'غیرفعال/منقضی') }}</span></td>
-                            <td>@if(! $token->revoked_at)<form method="POST" action="{{ route('admin.api-tokens.revoke', $token) }}" onsubmit="return confirm('این کلید لغو شود؟')">@csrf<button class="btn btn-ghost btn-xs text-danger">لغو</button></form>@endif</td>
+                            <td>@if(! $token->revoked_at)<form method="POST" action="{{ route('admin.api-tokens.revoke', $token) }}" data-confirm="این کلید لغو شود؟">@csrf<button class="btn btn-ghost btn-xs text-danger">لغو</button></form>@endif</td>
                         </tr>
                     @empty
                         <tr><td colspan="7"><div class="empty-state"><p>کلید API ثبت نشده است.</p></div></td></tr>

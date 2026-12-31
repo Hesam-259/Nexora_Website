@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build source and production deployment ZIPs locally (verification helper).
-# Usage: scripts/build-release.sh v0.2.0
+# Usage: scripts/build-release.sh v0.2.1
 set -euo pipefail
 
-VERSION="${1:-v0.2.0}"
+VERSION="${1:-v0.2.1}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 

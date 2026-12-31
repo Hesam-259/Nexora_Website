@@ -33,11 +33,14 @@ Copy `.env.example` to `.env` and fill in:
 | `DB_HOST` / `DB_PORT` | Usually `localhost` / `3306` |
 | `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | Your MySQL credentials |
 | `SESSION_DRIVER` | `database` |
+| `SESSION_SECURE_COOKIE` | `true` (default `.env.example` for https; set `false` only for local HTTP testing) |
 | `CACHE_STORE` | `database` |
 | `QUEUE_CONNECTION` | `database` (optional; nothing requires a running worker) |
 | `MAIL_MAILER` | `log` by default; set SMTP values when you have them |
 | `PAYMENT_ONLINE_ENABLED` | `false` until you are ready |
 | `ZARINPAL_MERCHANT_ID` / `ZARINPAL_SANDBOX` | Set only when enabling Zarinpal |
+| `PAYMENT_SETTLEMENT_TIMEOUT_HOURS` | Hours before an unsettled verified gateway payment is escalated for manual review (default `24`) |
+| `TWO_FACTOR_CHALLENGE_SECONDS` | Lifetime of a pending administrator 2FA login challenge in seconds (default `300`) |
 | `SMS_ENABLED` | `false` |
 | `RELEASES_DISK` | `local` (private storage) |
 | `RELEASE_ALLOWED_EXTENSIONS` | `zip,exe,msi,apk,dmg,deb,rpm` (remove formats you do not distribute) |
@@ -124,7 +127,7 @@ It reports dangerous settings (debug mode, http URL, insecure cookies, missing k
 
 ## 8.2 Scheduled tasks
 
-The scheduler runs `nexora:expire` every 15 minutes (expires subscriptions/licenses, releases expired stock and discount reservations for abandoned unpaid orders, and reconciles verified gateway payments awaiting settlement) and `nexora:backup --keep=14` daily. Keep the single cron entry from section 8; Laravel runs the sub-schedule.
+The scheduler runs `nexora:expire` every 15 minutes (first reconciles verified gateway payments awaiting settlement, then expires subscriptions/licenses, then releases expired stock and discount reservations for abandoned unpaid orders) and `nexora:backup --keep=14` daily. Keep the single cron entry from section 8; Laravel runs the sub-schedule.
 
 After deploying or restoring an older database that may contain legacy plaintext license keys, run `php artisan nexora:encrypt-licenses --dry-run` and then `php artisan nexora:encrypt-licenses` (take a backup first).
 
@@ -134,8 +137,8 @@ Administrator two-factor authentication (TOTP) is available at `/admin/security`
 
 - Enable the free AutoSSL / Let's Encrypt certificate for the domain.
 - Force HTTPS in `.htaccess` or the host panel.
-- After HTTPS works, set `SESSION_SECURE_COOKIE=true` in `.env` and run `php artisan config:cache`.
-- Security headers (CSP, X-Frame-Options, Referrer-Policy, etc.) are added by `App\Http\Middleware\SecurityHeaders`.
+- `.env.example` already sets `SESSION_SECURE_COOKIE=true` for its `https://` production template; keep it `true` behind HTTPS and run `php artisan config:cache` after any change. Only use `false` temporarily for local HTTP testing.
+- Security headers (CSP, X-Frame-Options, Referrer-Policy, etc.) are added by `App\Http\Middleware\SecurityHeaders`. The CSP uses a per-response nonce for all inline/Vite scripts and does not allow script `'unsafe-inline'`; `'unsafe-eval'` remains for the standard Alpine.js build.
 
 ## 10. Enabling payments and SMS (optional)
 

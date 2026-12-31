@@ -30,7 +30,7 @@
                 <div><label class="label text-xs mb-1" for="admin_note">یادداشت مدیر</label><textarea id="admin_note" name="admin_note" rows="3" class="input input-sm">{{ $message->admin_note }}</textarea></div>
                 <button class="btn btn-primary btn-sm w-full">ذخیره</button>
             </form>
-            <form method="POST" action="{{ route('admin.messages.destroy', $message) }}" onsubmit="return confirm('این پیام برای همیشه حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-sm w-full text-danger">حذف پیام</button></form>
+            <form method="POST" action="{{ route('admin.messages.destroy', $message) }}" data-confirm="این پیام برای همیشه حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-sm w-full text-danger">حذف پیام</button></form>
         </aside>
     </div>
 @endsection

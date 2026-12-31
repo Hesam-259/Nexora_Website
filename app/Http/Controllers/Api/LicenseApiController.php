@@ -50,7 +50,7 @@ class LicenseApiController extends Controller
     public function latestVersion(Request $request, string $slug)
     {
         $data = $request->validate(['license_key' => ['required', 'string', 'max:100']]);
-        $product = Product::where('slug', $slug)->first();
+        $product = Product::published()->where('slug', $slug)->first();
         if (! $product) {
             return response()->json(['ok' => false, 'message' => 'Product not found.'], 404);
         }

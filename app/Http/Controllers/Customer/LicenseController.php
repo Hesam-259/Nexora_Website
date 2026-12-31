@@ -18,6 +18,7 @@ class LicenseController extends Controller
     public function deactivate(License $license, int $activationId)
     {
         $this->authorize('view', $license);
+        abort_if($license->user_id !== Auth::id(), 403);
         $activation = $license->activations()->whereKey($activationId)->firstOrFail();
         $activation->update(['deactivated_at' => now()]);
 

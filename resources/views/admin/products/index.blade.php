@@ -39,7 +39,7 @@
                                         @if($product->trashed())
                                             <form method="POST" action="{{ route('admin.products.restore', $product->id) }}">@csrf<button class="btn btn-secondary btn-xs">بازگردانی</button></form>
                                         @else
-                                            <form method="POST" action="{{ route('admin.products.destroy', $product) }}" onsubmit="return confirm('محصول بایگانی و حذف نرم شود؟ سوابق سفارش و لایسنس‌ها حفظ می‌شوند.')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                                            <form method="POST" action="{{ route('admin.products.destroy', $product) }}" data-confirm="محصول بایگانی و حذف نرم شود؟ سوابق سفارش و لایسنس‌ها حفظ می‌شوند.">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                                         @endif
                                     @endif
                                 </div>

@@ -27,13 +27,13 @@ verify(Request $request, Order $order): array // ['verified' => bool, 'reference
 3. `gateway->initiate($order)` calls the provider and returns a redirect URL. Zarinpal: `POST /pg/v4/payment/request.json` with merchant id, amount in **Rial** (`total Toman × 10`), callback URL `route('payments.callback', ['gateway' => 'zarinpal', 'order' => $order->id])`, description and metadata; a pending `payments` row stores the `authority` as `provider_ref`.
 4. Customer pays on the gateway and returns to `GET /payments/callback/{gateway}/{order}`. `PaymentController@callback` resolves the gateway, rejects disabled/manual gateways, then calls `verify`.
 5. Zarinpal verify: looks up the pending payment by authority, checks `Status=OK`, calls `POST /pg/v4/payment/verify.json` with the merchant id, Rial amount and authority. Only response codes `100` (verified) or `101` (already verified) count as success; `ref_id` becomes the payment reference. Failed/cancelled attempts mark the payment `failed`.
-6. On verified result the controller calls `OrderService::markPaid($order, $gateway, $reference, $payload)`, which records the verified payment, updates the order/invoice and fulfils licenses/subscriptions.
+6. On verified result `ZarinpalGateway::verify()` stores gateway evidence with `status=verified_pending_settlement` on the canonical payment row (identified by order + provider + authority), then `PaymentController@callback` calls `OrderService::settleVerifiedPayment()`. Settlement commits the order transaction, promotes the same row to `verified`, updates the order/invoice and fulfils licenses/subscriptions. If settlement fails, evidence is kept with `settlement_error`, the customer sees an error (never success), the callback or `nexora:expire` can retry, and unsettled verified payments escalate after `PAYMENT_SETTLEMENT_TIMEOUT_HOURS` (default 24).
 7. The customer is redirected to the thank-you page with a success or error flash message.
 
 ## Security rules
 
 - Prices used for charging are read from the order record on the server (`$order->total`), never from request input.
-- `markPaid` refuses empty references and already-paid orders; pending payments are cancelled after a verified payment.
+- Manual/admin `markPaid` refuses empty references, duplicate references (unique per provider) and already-paid/refunded orders. It reuses only an unused placeholder payment row (matching provider, null `provider_ref`/`ref_id`) or creates a new verified row; pending gateway attempts are preserved and only unused placeholders are cancelled.
 - Gateway credentials are read from `.env` only; nothing is stored in the database or editable in the admin panel.
 - Online gateways can only be enabled through environment variables and a config cache rebuild — an admin-panel toggle cannot accidentally turn them on.
 

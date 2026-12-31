@@ -24,7 +24,7 @@
                     </div>
                 @endif
             </div>
-            <form method="POST" action="{{ route('admin.feedback.update', $feedback) }}" class="card p-5 md:p-6 space-y-4" onsubmit="return confirm('تغییرات بازخورد ذخیره شود؟ در صورت ثبت پاسخ، اعلان برای کاربر ارسال می‌شود.')">
+            <form method="POST" action="{{ route('admin.feedback.update', $feedback) }}" class="card p-5 md:p-6 space-y-4" data-confirm="تغییرات بازخورد ذخیره شود؟ در صورت ثبت پاسخ، اعلان برای کاربر ارسال می‌شود.">
                 @csrf @method('PUT')
                 <h2 class="font-bold">پاسخ و وضعیت</h2>
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -39,7 +39,7 @@
                     <button type="submit" form="delete-feedback" class="btn btn-ghost btn-sm text-danger">حذف بازخورد</button>
                 </div>
             </form>
-            <form id="delete-feedback" method="POST" action="{{ route('admin.feedback.destroy', $feedback) }}" onsubmit="return confirm('بازخورد و پیوست‌های آن برای همیشه حذف شود؟')">@csrf @method('DELETE')</form>
+            <form id="delete-feedback" method="POST" action="{{ route('admin.feedback.destroy', $feedback) }}" data-confirm="بازخورد و پیوست‌های آن برای همیشه حذف شود؟">@csrf @method('DELETE')</form>
         </div>
         <aside class="card p-5 text-sm space-y-3 xl:sticky xl:top-24">
             <h2 class="font-bold">اطلاعات فرستنده</h2>

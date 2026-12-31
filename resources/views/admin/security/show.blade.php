@@ -25,11 +25,11 @@
                 <span class="badge badge-success">فعال از {{ jalali($user->two_factor_confirmed_at) }}</span>
             </div>
             <p class="text-sm text-muted leading-7 mt-2">در هر ورود به پنل مدیریت، پس از رمز عبور، کد ۶ رقمی برنامه احراز هویت یا یک کد بازیابی خواسته می‌شود. کدهای بازیابی باقی‌مانده: {{ fa_num(count((array) ($user->two_factor_recovery_codes ?? []))) }}</p>
-            <form method="POST" action="{{ route('admin.security.disable') }}" class="grid gap-3 sm:grid-cols-3 mt-4 items-end">
+            <form method="POST" action="{{ route('admin.security.disable') }}" class="grid gap-3 sm:grid-cols-3 mt-4 items-end" data-confirm="تأیید دومرحله‌ای غیرفعال شود؟">
                 @csrf
                 <div><label class="label text-xs mb-1" for="password">رمز عبور</label><input id="password" type="password" name="password" required autocomplete="current-password" class="input input-sm" dir="ltr"></div>
                 <div><label class="label text-xs mb-1" for="code">کد تأیید یا کد بازیابی</label><input id="code" name="code" required class="input input-sm" dir="ltr" autocomplete="off"></div>
-                <div><button class="btn btn-secondary btn-sm" onclick="return confirm('تأیید دومرحله‌ای غیرفعال شود؟')">غیرفعال‌سازی</button></div>
+                <div><button class="btn btn-secondary btn-sm">غیرفعال‌سازی</button></div>
             </form>
             @error('password')<p class="mt-2 text-xs text-danger">{{ $message }}</p>@enderror
             @error('code')<p class="mt-2 text-xs text-danger">{{ $message }}</p>@enderror

@@ -60,4 +60,24 @@ class OrderItem extends Model
             ->whereHas('refund', fn ($q) => $q->where('status', 'completed'))
             ->sum('quantity');
     }
+
+    /** Amount already allocated to completed refunds for this item. */
+    public function refundedAmount(): int
+    {
+        return (int) $this->refundItems()
+            ->whereHas('refund', fn ($q) => $q->where('status', 'completed'))
+            ->sum('amount');
+    }
+
+    /** Remaining units that can still be refunded. */
+    public function remainingRefundableQuantity(): int
+    {
+        return max(0, (int) $this->quantity - $this->refundedQuantity());
+    }
+
+    /** Remaining item value that can still be allocated to a refund. */
+    public function remainingRefundableAmount(): int
+    {
+        return max(0, (int) $this->total - $this->refundedAmount());
+    }
 }

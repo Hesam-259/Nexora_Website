@@ -127,7 +127,7 @@
                                 <div class="p-2 flex items-center justify-between gap-1">
                                     <span class="text-[10px] text-muted truncate">{{ $img->alt }}</span>
                                     @if($canManage)
-                                        <form method="POST" action="{{ route('admin.products.images.delete', [$p, $img]) }}" onsubmit="return confirm('تصویر حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                                        <form method="POST" action="{{ route('admin.products.images.delete', [$p, $img]) }}" data-confirm="تصویر حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                                     @endif
                                 </div>
                             </div>
@@ -161,7 +161,7 @@
                                 <span class="text-xs text-muted">{{ $version->file_path ? fa_num(number_format($version->file_size / 1048576, 1)).' مگابایت' : 'بدون فایل' }} — {{ fa_num($version->downloads_count) }} دانلود</span>
                             </div>
                             @if($canManage)
-                                <form method="POST" action="{{ route('admin.products.versions.delete', [$p, $version]) }}" onsubmit="return confirm('نسخه و فایل آن حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                                <form method="POST" action="{{ route('admin.products.versions.delete', [$p, $version]) }}" data-confirm="نسخه و فایل آن حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                             @endif
                         </div>
                         @if($canManage)
@@ -202,7 +202,7 @@
                             <p class="text-xs text-muted mt-1">{{ $plan->price_label }} — {{ config('nexora.price_types.'.$plan->price_type, $plan->price_type) }}</p>
                         </div>
                         @if($canManage)
-                            <form method="POST" action="{{ route('admin.products.plans.delete', [$p, $plan]) }}" onsubmit="return confirm('طرح حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                            <form method="POST" action="{{ route('admin.products.plans.delete', [$p, $plan]) }}" data-confirm="طرح حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                         @endif
                     </div>
                 @empty
@@ -235,7 +235,7 @@
                             <p class="text-xs text-muted mt-1">قیمت: {{ $variant->price !== null ? toman($variant->price) : 'قیمت پایه' }} — موجودی: {{ fa_num($variant->stock_quantity) }} @if($variant->attributes) — {{ collect($variant->attributes)->map(fn ($v, $k) => is_string($k) ? $k.': '.$v : $v)->implode('، ') }}@endif</p>
                         </div>
                         @if($canManage)
-                            <form method="POST" action="{{ route('admin.products.variants.delete', [$p, $variant]) }}" onsubmit="return confirm('تنوع حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                            <form method="POST" action="{{ route('admin.products.variants.delete', [$p, $variant]) }}" data-confirm="تنوع حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                         @endif
                     </div>
                 @empty

@@ -12,7 +12,14 @@
         @endif
         @if(! empty($issues ?? []))
             <div class="alert alert-error mb-5 text-sm leading-7" role="alert">
-                برخی از محصولات سبد خرید در حال حاضر قابل خرید نیستند. لطفاً آن‌ها را حذف کنید یا بعداً دوباره بررسی کنید.
+                برخی از محصولات سبد خرید در حال حاضر قابل خرید نیستند. لطفاً آن‌ها را حذف کنید یا تعداد را به موجودی قابل خرید کاهش دهید.
+            </div>
+        @endif
+        @if(session('cart_merge_notices'))
+            <div class="alert alert-warning mb-5 text-sm leading-7" role="status">
+                @foreach((array) session('cart_merge_notices') as $notice)
+                    <p>{{ $notice }}</p>
+                @endforeach
             </div>
         @endif
 
@@ -62,7 +69,7 @@
                                     <form method="POST" action="{{ route('cart.update', $item->id) }}" class="flex items-center gap-2">
                                         @csrf @method('PATCH')
                                         <label for="qty_{{ $item->id }}" class="text-xs text-muted">تعداد:</label>
-                                        <input id="qty_{{ $item->id }}" type="number" name="quantity" value="{{ $item->quantity }}" min="0" max="100" class="input input-sm w-20" dir="ltr" aria-label="تعداد">
+                                        <input id="qty_{{ $item->id }}" type="number" name="quantity" value="{{ $item->quantity }}" min="0" max="{{ ! empty($item->available_quantity) ? min(100, (int) $item->available_quantity) : 100 }}" class="input input-sm w-20" dir="ltr" aria-label="تعداد">
                                         <button class="btn btn-secondary btn-xs">به‌روزرسانی</button>
                                     </form>
                                     <form method="POST" action="{{ route('cart.remove', $item->id) }}">

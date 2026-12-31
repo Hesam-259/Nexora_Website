@@ -7,7 +7,7 @@ Production: **MySQL 8 / MariaDB 10.6+** with `utf8mb4` / `utf8mb4_unicode_ci`. L
 - Table names are plural snake_case: `products`, `product_plans`, `order_items`, `license_activations`, `service_request_events`.
 - Primary keys: auto-increment `bigint unsigned` `id`.
 - Money is stored as **integer Toman** (`price`, `total`, `unit_price`, `amount`, `quoted_amount`, ...). Never floats. Currency conversion to Rial (×10) happens only in the Zarinpal gateway.
-- Dates/times are stored in UTC (`created_at`, `updated_at`, `paid_at`, `expires_at`, ...) and displayed in Tehran time via `jalali()` / `jalali_datetime()` helpers.
+- Dates/times are stored and interpreted using the application timezone (`APP_TIMEZONE`, default `Asia/Tehran`) for `created_at`, `updated_at`, `paid_at`, `expires_at`, etc., and displayed with `jalali()` / `jalali_datetime()` helpers. Keep `APP_TIMEZONE=Asia/Tehran` consistent across web, CLI and cron.
 - Foreign keys are constrained where safe; frequently filtered columns (`status`, `slug`, `email`, `license_key`, `order_id`, `user_id`, `product_id`) are indexed.
 - JSON columns (`content`, `settings`, `snapshot`, `features`, `specs`, `payload`, `abilities`, `attachments`) are cast to arrays on the models.
 - Timestamps: `created_at`, `updated_at` on all domain tables unless noted.
@@ -29,13 +29,14 @@ Production: **MySQL 8 / MariaDB 10.6+** with `utf8mb4` / `utf8mb4_unicode_ci`. L
 | `2026_12_18_000001_add_hardening_columns_and_tables.php` | Soft deletes for products/users, `fulfillment_requires_shipping`, `is_returnable`, encrypted license key column + `license_key_hash` backfill, duplicate legacy cart reconciliation before cart unique indexes, order shipping method/idempotency, inventory movement before/after, release checksum, API token revocation, new `inventory_reservations`, `discount_reservations`, `refunds` tables. Rollback restores a dedicated `user_id` index before dropping unique constraints and removes `users.anonymized_at`. |
 | `2026_12_29_000001_payment_settlement_and_refunds.php` | Widens `payments.status` to 40 chars, adds `payments.ref_id` (gateway reference) and `payments.settlement_error`, reconciles duplicate provider references then adds unique `(provider, provider_ref)`, adds `orders.idempotency_fingerprint`, creates `refund_items` (refund_id, order_item_id, quantity, amount). Rollback normalizes `verified_pending_settlement` to `pending` before restoring the 20-char column and drops the new objects. |
 | `2026_12_29_000002_add_two_factor_hardening_columns.php` | Widens `users.two_factor_secret` to text for encrypted TOTP secrets, adds `two_factor_confirmed_at`, encrypted `two_factor_recovery_codes`, `two_factor_last_timestep` (TOTP replay protection). Rollback clears 2FA enrollments before restoring the 255-char secret column and drops the new columns. |
+| `2026_12_31_000001_add_idempotency_request_fingerprint_and_indexes.php` | Adds `orders.idempotency_request_fingerprint` to bind checkout idempotency keys to the request/cart fingerprint, plus indexes `payments(order_id, status)` and `refunds(order_id, reference)`. Rollback drops the indexes and column. |
 
 Laravel's default `password_reset_tokens` and `sessions` tables are also migrated (session driver = database).
 
 ## Database verification
 
-- SQLite: `migrate:fresh --seed`, legacy upgrade tests with duplicate carts/payments, rollback/reapply, and 116 tests (797 assertions) pass locally.
-- MariaDB 10.11 / MySQL 8: CI workflow defines full migration/rollback/test jobs for both; results must be confirmed on the merged commit/PR. Local VM had no MySQL/MariaDB server.
+- SQLite: `migrate:fresh --seed`, rollback/reapply of the newest migration, legacy upgrade tests with duplicate carts/payments, and 160 tests (1173 assertions) pass locally.
+- MariaDB 10.11 / MySQL 8: CI workflow defines full migration/rollback/test jobs for both; v0.2.1 results are reported from the PR/merge CI run. Local VM had no MySQL/MariaDB server.
 - `composer.json` pins the Composer platform PHP to 8.2.37 so the lock file stays installable on shared hosts running PHP 8.2 (no Symfony 8 / PHP 8.4-only packages).
 
 ## Table reference (key columns)
