@@ -14,7 +14,7 @@ class ReturnController extends Controller
     public function index(Request $request)
     {
         abort_unless(auth()->user()->hasPermission('orders.view'), 403);
-        $query = ReturnRequest::with(['order', 'user']);
+        $query = ReturnRequest::with(['order.items', 'user']);
         if ($status = $request->get('status')) {
             $query->where('status', $status);
         }
@@ -33,11 +33,25 @@ class ReturnController extends Controller
             'refund_reference' => ['nullable', 'string', 'max:190', 'required_if:status,refunded'],
             'items' => ['nullable', 'array'],
             'items.*.order_item_id' => ['required', 'integer'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.selected' => ['nullable'],
+            'items.*.quantity' => ['nullable', 'integer', 'min:0'],
             'items.*.amount' => ['nullable', 'integer', 'min:0'],
         ], [], ['status' => 'وضعیت', 'refund_reference' => 'شماره مرجع بازپرداخت']);
+        $items = [];
+        foreach ($data['items'] ?? [] as $row) {
+            $selected = ! array_key_exists('selected', $row) || ! empty($row['selected']);
+            $quantity = (int) ($row['quantity'] ?? 0);
+            if (! $selected || $quantity < 1) {
+                continue;
+            }
+            $entry = ['order_item_id' => (int) ($row['order_item_id'] ?? 0), 'quantity' => $quantity];
+            if (array_key_exists('amount', $row) && $row['amount'] !== null && $row['amount'] !== '') {
+                $entry['amount'] = (int) $row['amount'];
+            }
+            $items[] = $entry;
+        }
         try {
-            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $data['items'] ?? []);
+            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $items);
         } catch (\RuntimeException|\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }

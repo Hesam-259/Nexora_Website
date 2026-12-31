@@ -77,57 +77,81 @@ class InventoryService
     /** Convert active reservations of an order into committed stock consumption. */
     public function commitOrder(Order $order, ?int $userId = null): void
     {
-        $reservations = InventoryReservation::where('order_id', $order->id)->where('status', 'active')->get();
-        foreach ($reservations as $reservation) {
-            $product = Product::whereKey($reservation->product_id)->lockForUpdate()->first();
-            $variant = $reservation->variant_id ? ProductVariant::whereKey($reservation->variant_id)->lockForUpdate()->first() : null;
-            $before = $variant ? (int) $variant->stock_quantity : (int) ($product?->stock_quantity ?? 0);
-            $new = max(0, $before - (int) $reservation->quantity);
-            if ($variant) {
-                $variant->update(['stock_quantity' => $new]);
-            } elseif ($product) {
-                $product->update(['stock_quantity' => $new]);
+        DB::transaction(function () use ($order, $userId) {
+            $reservations = InventoryReservation::where('order_id', $order->id)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            foreach ($reservations as $reservation) {
+                $product = Product::withTrashed()->whereKey($reservation->product_id)->lockForUpdate()->first();
+                $variant = $reservation->variant_id ? ProductVariant::whereKey($reservation->variant_id)->lockForUpdate()->first() : null;
+                $before = $variant ? (int) $variant->stock_quantity : (int) ($product?->stock_quantity ?? 0);
+                $new = max(0, $before - (int) $reservation->quantity);
+                $updated = InventoryReservation::whereKey($reservation->id)->where('status', 'active')->update(['status' => 'committed']);
+                if (! $updated) {
+                    continue;
+                }
+                if ($variant) {
+                    $variant->update(['stock_quantity' => $new]);
+                } elseif ($product) {
+                    $product->update(['stock_quantity' => $new]);
+                }
+                InventoryMovement::create([
+                    'product_id' => $reservation->product_id,
+                    'variant_id' => $reservation->variant_id,
+                    'type' => 'out',
+                    'quantity' => -(int) $reservation->quantity,
+                    'stock_before' => $before,
+                    'stock_after' => $new,
+                    'reason' => 'تکمیل سفارش '.$order->order_number,
+                    'reference' => $order->order_number,
+                    'user_id' => $userId ?? $order->user_id,
+                ]);
             }
-            $reservation->update(['status' => 'committed']);
-            InventoryMovement::create([
-                'product_id' => $reservation->product_id,
-                'variant_id' => $reservation->variant_id,
-                'type' => 'out',
-                'quantity' => -(int) $reservation->quantity,
-                'stock_before' => $before,
-                'stock_after' => $new,
-                'reason' => 'تکمیل سفارش '.$order->order_number,
-                'reference' => $order->order_number,
-                'user_id' => $userId ?? $order->user_id,
-            ]);
-        }
+        });
     }
 
     /** Release active reservations of a cancelled/expired order. */
     public function releaseOrder(Order $order, ?int $userId = null): void
     {
-        $reservations = InventoryReservation::where('order_id', $order->id)->where('status', 'active')->get();
-        foreach ($reservations as $reservation) {
-            $reservation->update(['status' => 'released']);
-            InventoryMovement::create([
-                'product_id' => $reservation->product_id,
-                'variant_id' => $reservation->variant_id,
-                'type' => 'adjustment',
-                'quantity' => 0,
-                'reason' => 'آزادسازی رزرو سفارش '.$order->order_number,
-                'reference' => $order->order_number,
-                'user_id' => $userId ?? $order->user_id,
-            ]);
-        }
+        DB::transaction(function () use ($order, $userId) {
+            $reservations = InventoryReservation::where('order_id', $order->id)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            foreach ($reservations as $reservation) {
+                $updated = InventoryReservation::whereKey($reservation->id)->where('status', 'active')->update(['status' => 'released']);
+                if (! $updated) {
+                    continue;
+                }
+                InventoryMovement::create([
+                    'product_id' => $reservation->product_id,
+                    'variant_id' => $reservation->variant_id,
+                    'type' => 'adjustment',
+                    'quantity' => 0,
+                    'reason' => 'آزادسازی رزرو سفارش '.$order->order_number,
+                    'reference' => $order->order_number,
+                    'user_id' => $userId ?? $order->user_id,
+                ]);
+            }
+        });
     }
 
     /** Release active reservations when the owning order row no longer exists. */
     public function releaseOrderByOrderId(int $orderId): void
     {
-        $reservations = InventoryReservation::where('order_id', $orderId)->where('status', 'active')->get();
-        foreach ($reservations as $reservation) {
-            $reservation->update(['status' => 'released']);
-        }
+        DB::transaction(function () use ($orderId) {
+            $reservations = InventoryReservation::where('order_id', $orderId)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            foreach ($reservations as $reservation) {
+                InventoryReservation::whereKey($reservation->id)->where('status', 'active')->update(['status' => 'released']);
+            }
+        });
     }
 
     /** Manually adjust variant or product stock. */
@@ -142,7 +166,7 @@ class InventoryService
 
         return DB::transaction(function () use ($product, $variant, $type, $quantity, $reason, $userId) {
             $lockedProduct = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
-            $lockedVariant = $variant ? ProductVariant::whereKey($variant->id)->lockForUpdate()->firstOrFail() : null;
+            $lockedVariant = $variant ? ProductVariant::whereKey($variant->id)->where('product_id', $lockedProduct->id)->lockForUpdate()->firstOrFail() : null;
             $before = $lockedVariant ? (int) $lockedVariant->stock_quantity : (int) ($lockedProduct->stock_quantity ?? 0);
             $after = match ($type) {
                 'in' => $before + $quantity,
@@ -179,17 +203,19 @@ class InventoryService
     /** Remove stock from on-hand when a physical return is received (if previously committed). */
     public function releaseReservation(InventoryReservation $reservation, string $reason = 'آزادسازی رزرو'): void
     {
-        if ($reservation->status !== 'active') {
-            return;
-        }
-        $reservation->update(['status' => 'released']);
-        InventoryMovement::create([
-            'product_id' => $reservation->product_id,
-            'variant_id' => $reservation->variant_id,
-            'type' => 'adjustment',
-            'quantity' => 0,
-            'reason' => $reason,
-            'reference' => 'RES-'.$reservation->id,
-        ]);
+        DB::transaction(function () use ($reservation, $reason) {
+            $updated = InventoryReservation::whereKey($reservation->id)->where('status', 'active')->update(['status' => 'released']);
+            if (! $updated) {
+                return;
+            }
+            InventoryMovement::create([
+                'product_id' => $reservation->product_id,
+                'variant_id' => $reservation->variant_id,
+                'type' => 'adjustment',
+                'quantity' => 0,
+                'reason' => $reason,
+                'reference' => 'RES-'.$reservation->id,
+            ]);
+        });
     }
 }

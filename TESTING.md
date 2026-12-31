@@ -11,7 +11,7 @@ php artisan test
 - Environment: `phpunit.xml` sets `APP_ENV=testing`, `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`, array cache/session/mail. Feature tests use `RefreshDatabase` and `$this->seed()`.
 - No external services are needed: payments and SMS are disabled by default, mail uses `array`, files use `Storage::fake` where needed, Zarinpal HTTP calls use `Http::fake`.
 
-Last recorded local run (v0.2.0, 2026-12-29): **116 passed, 797 assertions** on SQLite in-memory with PHP 8.2.28. `vendor/bin/pint --test` (207 files), `composer validate --strict`, `composer audit` (no advisories), `npm audit` (0 vulnerabilities) and `npm run build` also pass.
+Last recorded local run (v0.2.1, 2026-12-31): **160 passed, 1173 assertions** on SQLite in-memory with PHP 8.2.28. `composer validate --strict` is valid, `composer audit` reports no advisories, `npm audit` reports 0 vulnerabilities and `npm run build` succeeds. Local Composer/Pint commands print valid output and then the static PHP 8.2 binary exits with signal 139/11 during shutdown (VM issue). Pint fixes were applied and `vendor/bin/pint --test` prints `PASS 214 files` before that shutdown exit; GitHub Actions CI remains the clean-exit gate.
 
 ## What is covered
 
@@ -42,20 +42,22 @@ Last recorded local run (v0.2.0, 2026-12-29): **116 passed, 797 assertions** on 
 
 | Command / check | Result |
 | --- | --- |
-| `vendor/bin/phpunit` | 116 passed, 797 assertions (SQLite in-memory), PHP 8.2.28 |
-| `vendor/bin/pint --test` | PASS, 207 files |
-| `composer validate --strict` | valid |
-| `composer audit` and `composer audit --no-dev` | no security advisories |
+| `vendor/bin/phpunit` | 160 passed, 1173 assertions (SQLite in-memory), PHP 8.2.28 |
+| `vendor/bin/pint --test` | prints `PASS 214 files`; local static PHP exits 139/11 at shutdown after output (GitHub Actions CI is the clean-exit gate) |
+| `composer validate --strict` | valid (local static PHP exits 139 after output) |
+| `composer audit` | no security advisories (local static PHP exits 139 after output) |
 | `npm run build` | success (Vite 7, `public/build/manifest.json`) |
-| `npm audit` | 0 vulnerabilities |
-| `php artisan migrate:fresh --seed --force` (SQLite file) | success |
-| `php artisan route:list` | 247 routes |
-| `php artisan nexora:doctor` (production env sample) | exit 0, expected warnings only |
-| `php artisan nexora:backup` (SQLite) | success, archive mode `0640`, SHA-256 printed, verified contents |
-| Disposable restore test | extracted archive to a clean directory, verified table counts, booted application and served 18 public URLs with HTTP 200 |
+| `npm audit --audit-level=high` | 0 vulnerabilities |
+| `php artisan migrate:fresh --seed --force` (disposable SQLite file) | success |
+| `php artisan migrate:rollback --step=1 --force` then `migrate --force` | success (new 2026_12_31 fingerprint/index migration) |
+| `php artisan route:list --json` | 248 routes |
+| `php artisan nexora:doctor` (sample production env) | exit 1 with expected configuration errors/warnings for the local sample env (empty key, http URL, insecure cookie, log mailer, no storage link, no shipping rate) |
+| `php artisan nexora:expire` | exit 0 (0 settled/review/expired/cancelled) |
+| `php artisan nexora:backup` (SQLite) | success, archive mode `640`, verified contents; restored `database.sqlite` table counts users=0, products=5, pages=8, settings=23, migrations=14 |
+| `config:cache`, `route:cache`, `view:cache` | success; caches cleared (local sample `.env` has no SQLite file so cache store clear is skipped/expected) |
 | Legacy migration upgrade tests | duplicate carts and duplicate verified payments migrated, rolled back and reapplied successfully |
 
-## CI verification (code commit `551aa70`, PR #1)
+## CI verification (v0.2.0 baseline commit `551aa70`, PR #1; v0.2.1 workflows run on the v0.2.1 PR/merge commit)
 
 All five GitHub Actions checks passed:
 
@@ -76,7 +78,8 @@ The CI matrix caught and we fixed two MySQL strict-mode issues before this pass:
 
 - **Live payment/SMS/SMTP:** no merchant/provider credentials; integrations remain disabled by default. Zarinpal flows are covered with `Http::fake`.
 - **MySQL backup:** `mysqldump` path depends on host binary and `proc_open`; only SQLite backup/restore was exercised locally.
-- **CSP:** `'unsafe-inline'`/`'unsafe-eval'` remain required for Alpine.js and inline theme bootstrap.
+- **CSP:** `'unsafe-eval'` remains required by the standard Alpine.js build and style `'unsafe-inline'` for dynamic style attributes; script `'unsafe-inline'` is removed and scripts use a per-response nonce.
+- **Local browser:** this VM has no browser runtime for visual inspection of the nonce CSP and item-level refund UI; those changes are covered by HTTP/HTML/feature tests and the CI Playwright workflow.
 - **Production legacy data:** run `php artisan nexora:encrypt-licenses --dry-run` then `php artisan nexora:encrypt-licenses` after taking a backup if the production database predates license encryption.
 
 ## Adding tests

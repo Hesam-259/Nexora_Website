@@ -1,4 +1,4 @@
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     window.__flash = {
         success: @json(session('success')),
         error: @json(session('error') ?? ($errors->any() ? $errors->first() : null)),

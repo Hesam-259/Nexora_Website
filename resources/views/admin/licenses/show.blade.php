@@ -46,7 +46,7 @@
                         <p class="text-xs text-muted mt-1">شناسه: <bdi dir="ltr">{{ $activation->device_id }}</bdi> — فعال‌سازی: {{ jalali_datetime($activation->activated_at) }} — آخرین اتصال: {{ jalali_datetime($activation->last_seen_at) }} @if($activation->ip) — IP: <bdi dir="ltr">{{ $activation->ip }}</bdi>@endif</p>
                     </div>
                     @if($canManage && ! $activation->deactivated_at)
-                        <form method="POST" action="{{ route('admin.licenses.devices.deactivate', [$license, $activation->id]) }}" onsubmit="return confirm('این دستگاه غیرفعال شود؟')">@csrf<button class="btn btn-secondary btn-xs">غیرفعال‌سازی</button></form>
+                        <form method="POST" action="{{ route('admin.licenses.devices.deactivate', [$license, $activation->id]) }}" data-confirm="این دستگاه غیرفعال شود؟">@csrf<button class="btn btn-secondary btn-xs">غیرفعال‌سازی</button></form>
                     @endif
                 </div>
             @empty

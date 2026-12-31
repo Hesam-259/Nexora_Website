@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.2.1 — 2026-12-31 (independent audit and hardening)
+
+### Payments and refunds
+- `OrderService::markPaid()` preserves pending gateway attempts: it reuses only an unused placeholder row with matching provider and null `provider_ref`/`ref_id`, creates a new manual payment row otherwise, and cancels only unused placeholders. Settlement and cancellation use the same placeholder policy.
+- Verified gateway payments that fail internal settlement stay recoverable, are retried by `nexora:expire` (reconciliation runs before reservation release), and escalate after `PAYMENT_SETTLEMENT_TIMEOUT_HOURS` (default 24).
+- `RefundService` aggregates duplicate item rows, validates aggregate quantity/value, rejects duplicate refund references per order and non-positive amounts, enforces remaining refundable value, and auto-reconciles all remaining item units on full refunds (including discounts/shipping and mixed orders).
+- Admin order page and `/admin/returns` now support item-level refund selection and quantity/amount review; `data-confirm` replaced inline confirmation handlers.
+- New migration `2026_12_31_000001_add_idempotency_request_fingerprint_and_indexes.php` adds `orders.idempotency_request_fingerprint` and indexes `payments(order_id,status)` and `refunds(order_id,reference)`.
+
+### Security and accounts
+- TOTP and recovery-code consumption are atomic and single-use via `TwoFactorService` (conditional timestamp update with row lock; locked recovery-code re-read/removal).
+- Pending two-factor login challenges expire after `TWO_FACTOR_CHALLENGE_SECONDS` (default 300) and stale pending state is cleared on login/logout/failure.
+- Security confirmation/disable routes are rate-limited; admin dashboard computes and shows data only for permissions held; customer license deactivation requires ownership; admin API token creation rejects wildcard `*` ability.
+- CSP now uses a per-response nonce for all inline and Vite scripts (`script-src 'self' 'nonce-…' 'unsafe-eval'`); `'unsafe-inline'` scripts and inline event handlers were removed. `'unsafe-eval'` remains for Alpine.js standard build and style `'unsafe-inline'` remains for dynamic style attributes.
+- Default `APP_TIMEZONE` is `Asia/Tehran`; session cookie `secure` defaults to true for https `APP_URL`, and `.env.example` sets `SESSION_SECURE_COOKIE=true` for its https production template.
+
+### Commerce, downloads and orders
+- Guest cart merge validates stock per product/variant, caps quantities and reports adjustments; cart summary reports quantity-above-stock issues and blocks checkout until corrected.
+- Cart rejects plans/variants belonging to other products, inactive plans/variants and unpurchasable products; checkout idempotency binds a fingerprint of the request/cart to the key so a reused key with different data is rejected even after the cart is cleared.
+- Inventory commit/release are transactional, locked and idempotent; order status changes and shipments use the state machine and shipments require a paid order.
+- Download entitlement is unified in `DownloadController::canDownload()`: free, active valid license, or paid/partially-refunded digital item without a license; any invalid/revoked/expired license denies; digital product types only; deprecated versions and unsafe paths return 404; filenames are sanitized; license expiry processes records individually with failure counts.
+
+### Tests and documentation
+- Test suite expanded to **160 tests / 1173 assertions** with new `PaymentReconciliationTest`, `RefundIntegrityTest`, `TwoFactorHardeningTest`, `CartDownloadIntegrityTest` and `AuditRegressionTest`.
+- Release workflow defaults to `v0.2.1`; documentation updated for nonce CSP, new env settings, migration and verification results.
+
 ## v0.2.0 — 2026-12-29 (final hardening release)
 
 ### Payments, orders and checkout

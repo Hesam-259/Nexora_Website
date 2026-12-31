@@ -1,7 +1,7 @@
 @extends('layouts.public')
 
 @push('head')
-<script type="application/ld+json">
+<script type="application/ld+json" nonce="{{ $cspNonce ?? '' }}">
 {
     "@@context": "https://schema.org",
     "@type": "BlogPosting",

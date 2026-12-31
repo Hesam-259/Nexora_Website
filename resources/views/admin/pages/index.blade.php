@@ -27,7 +27,7 @@
                                     <a href="{{ route('admin.pages.edit', $page) }}" class="btn btn-secondary btn-xs">ویرایش</a>
                                     <a href="{{ route('admin.pages.preview', $page) }}" target="_blank" class="btn btn-ghost btn-xs">پیش‌نمایش</a>
                                     @if(! $page->is_system && $page->slug !== 'home')
-                                        <form method="POST" action="{{ route('admin.pages.destroy', $page) }}" onsubmit="return confirm('صفحه و همه بخش‌های آن حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                                        <form method="POST" action="{{ route('admin.pages.destroy', $page) }}" data-confirm="صفحه و همه بخش‌های آن حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                                     @endif
                                 </div>
                             </td>

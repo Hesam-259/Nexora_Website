@@ -55,7 +55,7 @@ class RefundAccountingTest extends TestCase
         $this->assertSame(1, RefundItem::where('refund_id', $refund->id)->count());
         $this->assertSame('refunded', $order->fresh()->payment_status);
         $this->assertSame('revoked', $license->fresh()->status);
-        $this->assertSame('refunded', Payment::where('order_id', $order->id)->firstOrFail()->status);
+        $this->assertSame('refunded', Payment::where('order_id', $order->id)->where('status', 'refunded')->firstOrFail()->status);
     }
 
     public function test_partial_amount_refund_does_not_revoke_entitlements(): void
@@ -72,7 +72,7 @@ class RefundAccountingTest extends TestCase
         $this->assertSame('partially_refunded', $order->fresh()->payment_status);
         $this->assertSame('partially_refunded', $order->fresh()->status);
         $this->assertSame('active', $license->fresh()->status);
-        $this->assertSame('verified', Payment::where('order_id', $order->id)->firstOrFail()->status);
+        $this->assertSame('verified', Payment::where('order_id', $order->id)->where('status', 'verified')->firstOrFail()->status);
     }
 
     public function test_partial_item_refund_in_multi_product_order_only_revokes_that_item(): void

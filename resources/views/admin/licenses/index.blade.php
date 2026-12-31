@@ -35,7 +35,7 @@
     {{ $licenses->links() }}
 
     @if($canManage)
-        <form method="POST" action="{{ route('admin.licenses.store') }}" class="card p-5 md:p-6 space-y-4" onsubmit="return confirm('لایسنس دستی صادر شود؟')">
+        <form method="POST" action="{{ route('admin.licenses.store') }}" class="card p-5 md:p-6 space-y-4" data-confirm="لایسنس دستی صادر شود؟">
             @csrf
             <h2 class="font-bold text-lg border-b border-line pb-3">صدور دستی لایسنس</h2>
             <p class="text-xs text-muted">برای مواردی مثل هماهنگی‌های ویژه پشتیبانی. صدور دستی در گزارش فعالیت‌ها ثبت می‌شود.</p>

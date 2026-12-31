@@ -58,10 +58,10 @@ class OrderService
             }
         }
 
-        $fingerprint = $this->idempotencyFingerprint($this->cart->summary(), $data);
+        $requestFingerprint = $this->requestFingerprint($data);
 
         try {
-            return DB::transaction(function () use ($user, $data, $idempotencyKey, $fingerprint) {
+            return DB::transaction(function () use ($user, $data, $idempotencyKey, $requestFingerprint) {
                 // Serialize concurrent cart operations for this cart.
                 $currentCart = $this->cart->current();
                 Cart::whereKey($currentCart->id)->lockForUpdate()->first();
@@ -77,6 +77,7 @@ class OrderService
                 }
 
                 $summary = $this->cart->summary();
+                $fingerprint = $this->idempotencyFingerprint($summary, $data);
                 $cart = $summary['cart'];
 
                 if ($cart->items->isEmpty()) {
@@ -91,7 +92,7 @@ class OrderService
                 $requiresShipping = false;
                 foreach ($cart->items as $item) {
                     $product = $item->product;
-                    if (! $product || $product->status !== 'published' || ! $product->is_active) {
+                    if (! $product || $product->status !== 'published' || ! $product->is_active || ! $product->is_purchasable) {
                         throw new \RuntimeException('یکی از محصولات سبد خرید در حال حاضر قابل خرید نیست.');
                     }
                     $error = null;
@@ -148,6 +149,7 @@ class OrderService
                     'requires_shipping' => $requiresShipping,
                     'idempotency_key' => $idempotencyKey,
                     'idempotency_fingerprint' => $idempotencyKey ? $fingerprint : null,
+                    'idempotency_request_fingerprint' => $idempotencyKey ? $requestFingerprint : null,
                     'placed_at' => now(),
                     'paid_at' => $total === 0 ? now() : null,
                 ]);
@@ -255,18 +257,39 @@ class OrderService
         ], JSON_UNESCAPED_UNICODE));
     }
 
+    private function requestFingerprint(array $data): string
+    {
+        $shipping = $data['shipping_address'] ?? null;
+        if (is_array($shipping)) {
+            ksort($shipping);
+        }
+
+        return hash('sha256', json_encode([
+            'billing_name' => (string) ($data['billing_name'] ?? ''),
+            'billing_phone' => (string) ($data['billing_phone'] ?? ''),
+            'billing_email' => (string) ($data['billing_email'] ?? ''),
+            'customer_note' => (string) ($data['customer_note'] ?? ''),
+            'shipping' => $shipping,
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
     private function assertIdempotencyFingerprint(Order $existing, array $data): void
     {
-        if (! $existing->idempotency_fingerprint) {
+        if ($existing->idempotency_request_fingerprint) {
+            if (! hash_equals($existing->idempotency_request_fingerprint, $this->requestFingerprint($data))) {
+                throw new \RuntimeException('کلید تکرار سفارش قبلاً برای درخواست متفاوتی استفاده شده است.');
+            }
+        } elseif (! $existing->idempotency_fingerprint) {
             return;
         }
+
         $summary = $this->cart->summary();
         if ($summary['items']->isEmpty()) {
-            // Retry after the winning request already cleared the cart.
+            // Retry after the winning request already cleared the cart: request fields matched.
             return;
         }
         $fingerprint = $this->idempotencyFingerprint($summary, $data);
-        if (! hash_equals($existing->idempotency_fingerprint, $fingerprint)) {
+        if (! hash_equals((string) $existing->idempotency_fingerprint, $fingerprint)) {
             throw new \RuntimeException('کلید تکرار سفارش قبلاً برای درخواست متفاوتی استفاده شده است.');
         }
     }
@@ -314,9 +337,14 @@ class OrderService
                 throw new \RuntimeException('این سفارش در وضعیت قابل پرداخت نیست.');
             }
 
+            // Only reuse an uninitiated placeholder for the same provider. Gateway attempts
+            // (which always carry a provider_ref authority) are preserved untouched so a
+            // late callback can still be verified and routed to manual reconciliation.
             $payment = Payment::where('order_id', $order->id)
                 ->where('status', 'pending')
-                ->orderByRaw("CASE WHEN provider = 'manual' THEN 0 ELSE 1 END")
+                ->whereNull('provider_ref')
+                ->whereNull('ref_id')
+                ->where('provider', $provider)
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->first();
@@ -346,7 +374,10 @@ class OrderService
                     'verified_at' => now(),
                 ]);
             }
-            Payment::where('order_id', $order->id)->where('id', '!=', $payment->id)->where('status', 'pending')->update(['status' => 'cancelled']);
+            // Cancel only unused placeholders; pending gateway attempts stay identifiable.
+            Payment::where('order_id', $order->id)->where('id', '!=', $payment->id)
+                ->where('status', 'pending')->whereNull('provider_ref')->whereNull('ref_id')
+                ->update(['status' => 'cancelled']);
 
             $order->update([
                 'payment_status' => 'paid',
@@ -416,7 +447,10 @@ class OrderService
                     'verified_at' => $payment->verified_at ?? now(),
                     'settlement_error' => null,
                 ]);
-                Payment::where('order_id', $order->id)->where('id', '!=', $payment->id)->where('status', 'pending')->update(['status' => 'cancelled']);
+                // Cancel unused placeholders only; other gateway attempts stay identifiable.
+                Payment::where('order_id', $order->id)->where('id', '!=', $payment->id)
+                    ->where('status', 'pending')->whereNull('provider_ref')->whereNull('ref_id')
+                    ->update(['status' => 'cancelled']);
 
                 $order->update([
                     'payment_status' => 'paid',
@@ -559,9 +593,14 @@ class OrderService
             if (in_array($order->status, ['cancelled', 'completed'], true)) {
                 throw new \RuntimeException('این سفارش قابل لغو نیست.');
             }
+            if (Payment::where('order_id', $order->id)->where('status', 'verified_pending_settlement')->exists()) {
+                throw new \RuntimeException('برای این سفارش پرداخت تأییدشده در انتظار تسویه وجود دارد؛ ابتدا آن را بررسی کنید.');
+            }
             $this->inventory->releaseOrder($order, $userId);
             DiscountReservation::where('order_id', $order->id)->where('status', 'reserved')->update(['status' => 'released']);
-            Payment::where('order_id', $order->id)->where('status', 'pending')->update(['status' => 'cancelled']);
+            // Preserve gateway attempts (with an authority) so late callbacks can be reconciled.
+            Payment::where('order_id', $order->id)->where('status', 'pending')
+                ->whereNull('provider_ref')->whereNull('ref_id')->update(['status' => 'cancelled']);
             $order->update(['status' => 'cancelled']);
             $order->invoice()->update(['status' => 'cancelled']);
         });
@@ -598,6 +637,26 @@ class OrderService
             if (! $order) {
                 $this->inventory->releaseOrderByOrderId((int) $orderId);
                 DiscountReservation::where('order_id', $orderId)->where('status', 'reserved')->update(['status' => 'released', 'updated_at' => now()]);
+
+                continue;
+            }
+
+            // Verified gateway payments must never be invalidated by reservation expiration.
+            // Keep stock and discount reservations while settlement is pending; escalate stale ones.
+            $pendingVerified = Payment::where('order_id', $order->id)->where('status', 'verified_pending_settlement')->get();
+            if ($pendingVerified->isNotEmpty()) {
+                $timeoutHours = max(1, (int) config('nexora.payments.settlement_timeout_hours', 24));
+                $staleBefore = now()->subHours($timeoutHours);
+                foreach ($pendingVerified as $pendingPayment) {
+                    $verifiedAt = $pendingPayment->verified_at ?? $pendingPayment->updated_at;
+                    if ($verifiedAt && $verifiedAt->lessThanOrEqualTo($staleBefore)) {
+                        $pendingPayment->update(['settlement_error' => 'settlement_timeout_manual_review']);
+                        Log::warning('Verified payment settlement timed out and needs manual review.', [
+                            'order_id' => $order->id,
+                            'payment_id' => $pendingPayment->id,
+                        ]);
+                    }
+                }
 
                 continue;
             }

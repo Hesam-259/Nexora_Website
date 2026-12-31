@@ -1,5 +1,22 @@
 # Nexora — TODO
 
+## v0.2.1 independent audit and hardening (2026-12-31)
+- [x] Payment placeholder preservation in `markPaid`/settle/cancel; no overwrite of pending Zarinpal attempts; `PaymentReconciliationTest` (9 tests)
+- [x] Refund aggregate duplicate item validation, full-refund reconciliation with selected items/discounts/shipping, duplicate reference/amount limits, admin item-level refund/return UI; `RefundIntegrityTest` (10 tests)
+- [x] `nexora:expire` reconciles verified payments before reservation release; settlement timeout escalation; `PaymentReconciliationTest`
+- [x] Atomic single-use TOTP/recovery consumption, 2FA challenge expiration, security route throttles; `TwoFactorHardeningTest` (7 tests)
+- [x] Guest merge stock validation, cart summary quantity issues, plan/variant/product validation, checkout request fingerprint, inventory idempotency, shipment/state machine; `CartDownloadIntegrityTest` (11 tests)
+- [x] Unified download entitlement with refund/expired-license/deprecated/traversal/filename checks; `CartDownloadIntegrityTest`
+- [x] Per-response CSP nonce for inline/Vite scripts and removal of inline event handlers; `AuditRegressionTest`
+- [x] Dashboard permission isolation, license deactivation ownership, API token wildcard rejection, timezone/session secure defaults; `AuditRegressionTest` (7 tests)
+- [x] New migration for idempotency fingerprint and indexes (rollback/reapply verified on SQLite)
+- [x] Local PHPUnit **160 tests / 1173 assertions**, Vite build, Composer validate/audit, npm audit, SQLite migrate/rollback/re-migrate/seed, backup/restore, doctor, routes (248) and cache checks
+
+## v0.2.1 verification notes
+- Local PHP 8.2.28 static binary exits with signal 139/11 after Composer/Pint command output completes (known VM issue); PHPUnit exits normally. Pint fixes were applied and `vendor/bin/pint --test` prints `PASS 214 files` before the shutdown exit; clean-exit style/CI verification runs in GitHub Actions.
+- MySQL 8 / MariaDB 10.11 and Playwright Browser QA remain GitHub Actions gates for this release; live Zarinpal/SMS/SMTP credentials and a live `mysqldump` host are not available in this VM.
+- CSP still permits `'unsafe-eval'` for the standard Alpine.js build and style `'unsafe-inline'`; removing those needs a CSP build of Alpine and style refactoring.
+
 Status legend: `[x]` done and verified, `[ ]` not done / not verified.
 
 ## v0.2.0 final hardening (2026-12-29)

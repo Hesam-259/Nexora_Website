@@ -48,11 +48,13 @@ class LoginController extends Controller
             session([
                 'two_factor_pending_user_id' => $user->id,
                 'two_factor_pending_remember' => $remember,
+                'two_factor_pending_at' => time(),
             ]);
 
             return redirect()->route('two-factor.challenge');
         }
 
+        $request->session()->forget(['two_factor_pending_user_id', 'two_factor_pending_remember', 'two_factor_pending_at']);
         $request->session()->regenerate();
         $user->forceFill(['last_login_at' => now()])->save();
         $cart->mergeOnLogin(Auth::id());

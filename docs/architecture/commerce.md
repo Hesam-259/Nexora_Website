@@ -50,6 +50,7 @@
 
 ## Known boundaries
 
-- Shipping cost is currently zero at order creation (no carrier-rate engine or per-city shipping table); `shipping_total` is persisted on the order for future extension.
-- Refunds are recorded on the return request; no automatic gateway refund call is implemented.
+- Shipping is a single manual flat rate (`SHIPPING_FLAT_RATE`) or explicitly free (`SHIPPING_FREE_ENABLED`) or a manual quote; no carrier-rate engine or per-city table. `shipping_total` is persisted on the order.
+- Refunds are recorded internally in `refunds`/`refund_items` with item-level entitlement revocation; no automatic gateway refund API call is implemented (staff refund through the gateway/panel and record the reference).
 - Tax/VAT is not modelled.
+- Order status transitions go through `OrderService::transition()`; shipments require a paid/processing-compatible order and cannot be added to unpaid orders. Inventory reservation commit/release and checkout idempotency fingerprints are enforced transactionally.

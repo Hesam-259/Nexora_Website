@@ -29,7 +29,7 @@ class ApiTokenController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'abilities' => ['required', 'array', 'min:1'],
-            'abilities.*' => ['string', 'in:'.implode(',', array_merge($valid, ['*']))],
+            'abilities.*' => ['string', 'in:'.implode(',', $valid)],
             'expires_at' => ['nullable', 'date', 'after:now'],
         ], [], ['name' => 'نام توکن', 'user_id' => 'کاربر', 'abilities' => 'دسترسی‌ها']);
 

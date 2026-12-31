@@ -125,7 +125,7 @@
 
     @include('partials.toasts')
     <style>[x-cloak]{display:none !important}</style>
-    <script>document.documentElement.classList.remove('no-js');</script>
+    <script nonce="{{ $cspNonce ?? '' }}">document.documentElement.classList.remove('no-js');</script>
     @stack('scripts')
 </body>
 </html>

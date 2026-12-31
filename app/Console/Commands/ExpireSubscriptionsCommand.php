@@ -10,14 +10,16 @@ class ExpireSubscriptionsCommand extends Command
 {
     protected $signature = 'nexora:expire';
 
-    protected $description = 'Expire due subscriptions/licenses, release abandoned reservations and reconcile verified payments';
+    protected $description = 'Reconcile verified payments, expire due subscriptions/licenses and release abandoned reservations';
 
     public function handle(LicenseService $licenses, OrderService $orders): int
     {
+        // Reconcile first: an order with verified gateway evidence must not be cancelled or
+        // have its stock/discount reservations released while settlement is pending.
+        $reconciled = $orders->reconcileVerifiedPayments();
         $expired = $licenses->expireDue();
         $released = $orders->releaseExpiredReservations();
-        $reconciled = $orders->reconcileVerifiedPayments();
-        $this->info("Expired subscriptions: {$expired['subscriptions']}, expired licenses: {$expired['licenses']}, cancelled expired orders: {$released}, settled payments: {$reconciled['settled']}, payments needing review: {$reconciled['needs_review']}");
+        $this->info("Settled payments: {$reconciled['settled']}, payments needing review: {$reconciled['needs_review']}, expired subscriptions: {$expired['subscriptions']}, expired licenses: {$expired['licenses']}, cancelled expired orders: {$released}");
 
         return self::SUCCESS;
     }

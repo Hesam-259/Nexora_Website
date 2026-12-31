@@ -152,6 +152,7 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
     Route::put('/orders/{order}/status', [Admin\OrderController::class, 'updateStatus'])->name('orders.status');
     Route::post('/orders/{order}/mark-paid', [Admin\OrderController::class, 'markPaid'])->name('orders.paid');
     Route::post('/orders/{order}/shipments', [Admin\OrderController::class, 'storeShipment'])->name('orders.shipments.store');
+    Route::post('/orders/{order}/refund', [Admin\OrderController::class, 'refund'])->name('orders.refund');
     Route::put('/orders/{order}/returns/{returnId}', [Admin\OrderController::class, 'updateReturn'])->name('orders.returns.update');
     Route::get('/invoices', [Admin\InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/returns', [Admin\ReturnController::class, 'index'])->name('returns.index');
@@ -248,7 +249,7 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
 
     // Administrator two-factor authentication (TOTP)
     Route::get('/security', [Admin\SecurityController::class, 'show'])->name('security.show');
-    Route::post('/security/start', [Admin\SecurityController::class, 'start'])->name('security.start');
-    Route::post('/security/confirm', [Admin\SecurityController::class, 'confirm'])->name('security.confirm');
-    Route::post('/security/disable', [Admin\SecurityController::class, 'disable'])->name('security.disable');
+    Route::post('/security/start', [Admin\SecurityController::class, 'start'])->middleware('throttle:10,1')->name('security.start');
+    Route::post('/security/confirm', [Admin\SecurityController::class, 'confirm'])->middleware('throttle:10,1')->name('security.confirm');
+    Route::post('/security/disable', [Admin\SecurityController::class, 'disable'])->middleware('throttle:5,1')->name('security.disable');
 });

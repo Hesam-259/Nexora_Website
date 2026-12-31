@@ -57,8 +57,15 @@ return [
         ],
     ],
 
+    'security' => [
+        // Pending two-factor login challenge lifetime in seconds.
+        'two_factor_challenge_seconds' => (int) env('TWO_FACTOR_CHALLENGE_SECONDS', 300),
+    ],
+
     'payments' => [
         'online_enabled' => env('PAYMENT_ONLINE_ENABLED', false),
+        // Verified gateway payments left unsettled longer than this are escalated for manual review.
+        'settlement_timeout_hours' => (int) env('PAYMENT_SETTLEMENT_TIMEOUT_HOURS', 24),
         'default' => env('PAYMENT_DEFAULT_GATEWAY', 'manual'),
         'gateways' => [
             'manual' => ['title' => 'پرداخت دستی / هماهنگی با پشتیبانی', 'enabled' => true],

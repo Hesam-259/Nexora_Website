@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class LicenseService
 {
@@ -213,24 +214,66 @@ class LicenseService
     {
         $subscriptions = 0;
         $licenses = 0;
-        DB::transaction(function () use (&$subscriptions, &$licenses) {
-            $due = Subscription::where('status', 'active')->whereNotNull('ends_at')->where('ends_at', '<=', now())->lockForUpdate()->get();
-            foreach ($due as $subscription) {
-                $subscription->update(['status' => 'expired']);
-                $subscriptions++;
-                if ($subscription->license && $subscription->license->status === 'active') {
-                    $subscription->license->update(['status' => 'expired']);
-                    $licenses++;
-                }
-            }
-            $expiredLicenses = License::where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now())->lockForUpdate()->get();
-            foreach ($expiredLicenses as $license) {
-                $license->update(['status' => 'expired']);
-                $license->subscriptions()->where('status', 'active')->update(['status' => 'expired']);
-                $licenses++;
-            }
-        });
+        $failed = 0;
+        $now = now();
 
-        return ['subscriptions' => $subscriptions, 'licenses' => $licenses];
+        // Process each record in its own transaction so one bad row cannot block the batch.
+        Subscription::where('status', 'active')->whereNotNull('ends_at')->where('ends_at', '<=', $now)
+            ->orderBy('id')->chunkById(200, function ($due) use (&$subscriptions, &$licenses, &$failed) {
+                foreach ($due as $subscription) {
+                    try {
+                        $expired = DB::transaction(function () use ($subscription) {
+                            $fresh = Subscription::whereKey($subscription->id)->lockForUpdate()->first();
+                            if (! $fresh || $fresh->status !== 'active' || ! $fresh->ends_at || $fresh->ends_at->isFuture()) {
+                                return false;
+                            }
+                            $fresh->update(['status' => 'expired']);
+                            $license = $fresh->license_id ? License::whereKey($fresh->license_id)->lockForUpdate()->first() : null;
+                            if ($license && $license->status === 'active') {
+                                $license->update(['status' => 'expired']);
+
+                                return true;
+                            }
+
+                            return 'license';
+                        });
+                        if ($expired !== false) {
+                            $subscriptions++;
+                            if ($expired === true) {
+                                $licenses++;
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        $failed++;
+                        Log::warning('Subscription expiration failed for one record.', ['subscription_id' => $subscription->id, 'error' => $e->getMessage()]);
+                    }
+                }
+            });
+
+        License::where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now())
+            ->orderBy('id')->chunkById(200, function ($expiredLicenses) use (&$licenses, &$failed) {
+                foreach ($expiredLicenses as $license) {
+                    try {
+                        $didExpire = DB::transaction(function () use ($license) {
+                            $fresh = License::whereKey($license->id)->lockForUpdate()->first();
+                            if (! $fresh || $fresh->status !== 'active' || ! $fresh->expires_at || $fresh->expires_at->isFuture()) {
+                                return false;
+                            }
+                            $fresh->update(['status' => 'expired']);
+                            $fresh->subscriptions()->where('status', 'active')->update(['status' => 'expired']);
+
+                            return true;
+                        });
+                        if ($didExpire) {
+                            $licenses++;
+                        }
+                    } catch (\Throwable $e) {
+                        $failed++;
+                        Log::warning('License expiration failed for one record.', ['license_id' => $license->id, 'error' => $e->getMessage()]);
+                    }
+                }
+            });
+
+        return ['subscriptions' => $subscriptions, 'licenses' => $licenses, 'failed' => $failed];
     }
 }

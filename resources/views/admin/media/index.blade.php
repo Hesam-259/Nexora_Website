@@ -50,7 +50,7 @@
                         <div class="flex items-center gap-1 mt-auto pt-2 border-t border-line">
                             <button type="button" class="btn btn-secondary btn-xs" data-copy="{{ $item->url }}">کپی آدرس</button>
                             <a href="{{ $item->url }}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">بازکردن</a>
-                            <form method="POST" action="{{ route('admin.media.destroy', $item) }}" class="ms-auto" onsubmit="return confirm('این فایل حذف شود؟ اگر در صفحه‌ها استفاده شده، آدرس آن دیگر کار نمی‌کند.')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                            <form method="POST" action="{{ route('admin.media.destroy', $item) }}" class="ms-auto" data-confirm="این فایل حذف شود؟ اگر در صفحه‌ها استفاده شده، آدرس آن دیگر کار نمی‌کند.">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                         </div>
                     </div>
                 </div>

@@ -29,7 +29,7 @@
                     @if(! $item->is_visible)<span class="badge badge-warning">مخفی</span>@endif
                     <span class="badge badge-muted text-[10px]" dir="ltr">{{ $item->route_name ?: ($item->url ?: '#') }}</span>
                 </div>
-                <form method="POST" action="{{ route('admin.menus.items.delete', [$menu, $item]) }}" onsubmit="return confirm('این آیتم منو حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                <form method="POST" action="{{ route('admin.menus.items.delete', [$menu, $item]) }}" data-confirm="این آیتم منو حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
             </div>
             <form method="POST" action="{{ route('admin.menus.items.update', [$menu, $item]) }}" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 items-end">
                 @csrf @method('PUT')
@@ -54,7 +54,7 @@
                             <span class="font-bold text-sm">{{ $child->title }}</span>
                             @if(! $child->is_visible)<span class="badge badge-warning">مخفی</span>@endif
                         </div>
-                        <form method="POST" action="{{ route('admin.menus.items.delete', [$menu, $child]) }}" onsubmit="return confirm('این زیرمنو حذف شود؟')">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
+                        <form method="POST" action="{{ route('admin.menus.items.delete', [$menu, $child]) }}" data-confirm="این زیرمنو حذف شود؟">@csrf @method('DELETE')<button class="btn btn-ghost btn-xs text-danger">حذف</button></form>
                     </div>
                     <form method="POST" action="{{ route('admin.menus.items.update', [$menu, $child]) }}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
                         @csrf @method('PUT')

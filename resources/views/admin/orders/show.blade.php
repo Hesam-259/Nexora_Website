@@ -20,7 +20,7 @@
                 <div class="p-5 border-b border-line font-bold">اقلام سفارش</div>
                 <div class="overflow-x-auto">
                     <table class="table">
-                        <thead><tr><th>محصول</th><th>نوع</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th><th>لایسنس</th></tr></thead>
+                        <thead><tr><th>محصول</th><th>نوع</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th><th>بازپرداخت‌شده</th><th>باقی‌مانده</th><th>لایسنس</th></tr></thead>
                         <tbody>
                             @foreach($order->items as $item)
                                 <tr>
@@ -29,6 +29,8 @@
                                     <td>{{ fa_num($item->quantity) }}</td>
                                     <td>{{ toman($item->unit_price) }}</td>
                                     <td>{{ toman($item->total) }}</td>
+                                    <td>{{ fa_num($item->refundedQuantity()) }} از {{ fa_num($item->quantity) }}</td>
+                                    <td>{{ fa_num($item->remainingRefundableQuantity()) }}</td>
                                     <td>
                                         @if($item->license)
                                             <a href="{{ route('admin.licenses.show', $item->license) }}" class="text-xs font-bold text-primary2" dir="ltr">{{ $item->license->license_key }}</a>
@@ -108,6 +110,37 @@
                 </div>
             @endif
 
+            @if($canManage && in_array($order->payment_status, ['paid', 'partially_refunded'], true) && $refundableRemaining > 0)
+                <div class="card p-5">
+                    <h2 class="font-bold mb-1">ثبت بازپرداخت</h2>
+                    <p class="text-xs text-muted mb-4 leading-6">مبلغ قابل بازپرداخت باقی‌مانده: <span class="font-bold">{{ toman($refundableRemaining) }}</span>. برای بازپرداخت جزئی فقط اقلام موردنظر را انتخاب کنید. برای بازپرداخت کامل کل مبلغ باقی‌مانده، همه اقلام باقی‌مانده به‌صورت خودکار در نظر گرفته می‌شوند.</p>
+                    <form method="POST" action="{{ route('admin.orders.refund', $order) }}" class="space-y-4" data-refund-form>
+                        @csrf
+                        @include('admin.orders._refund_items', ['order' => $order])
+                        <p class="text-xs text-muted">جمع مبلغ اقلام انتخاب‌شده: <span class="font-bold" data-refund-total-display>۰</span> تومان</p>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="label text-xs mb-1" for="refund_amount">مبلغ کل بازپرداخت (تومان) *</label>
+                                <input id="refund_amount" name="refund_amount" type="number" min="1" max="{{ $refundableRemaining }}" value="{{ old('refund_amount') }}" required class="input input-sm" dir="ltr">
+                            </div>
+                            <div>
+                                <label class="label text-xs mb-1" for="refund_reference">شماره مرجع بازپرداخت *</label>
+                                <input id="refund_reference" name="refund_reference" value="{{ old('refund_reference') }}" required class="input input-sm" dir="ltr">
+                            </div>
+                            <div>
+                                <label class="label text-xs mb-1" for="refund_reason">دلیل (اختیاری)</label>
+                                <input id="refund_reason" name="reason" value="{{ old('reason') }}" class="input input-sm">
+                            </div>
+                            <div>
+                                <label class="label text-xs mb-1" for="refund_notes">یادداشت مدیر (اختیاری)</label>
+                                <input id="refund_notes" name="notes" value="{{ old('notes') }}" class="input input-sm">
+                            </div>
+                        </div>
+                        <button class="btn btn-primary btn-sm">ثبت بازپرداخت</button>
+                    </form>
+                </div>
+            @endif
+
             @if($order->returnRequests->isNotEmpty())
                 <div class="card p-5">
                     <h2 class="font-bold mb-3">درخواست‌های بازگشت کالا</h2>
@@ -116,14 +149,17 @@
                             <div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="font-bold">درخواست #{{ fa_num($ret->id) }}</span><span class="badge badge-primary">{{ ['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refund_awaiting' => 'در انتظار بازپرداخت', 'refunded' => 'بازپرداخت‌شده'][$ret->status] ?? $ret->status }}</span></div>
                             <p class="text-muted leading-7">{{ $ret->reason }}</p>
                             @if($canManage)
-                                <form method="POST" action="{{ route('admin.orders.returns.update', [$order, $ret->id]) }}" class="grid gap-2 sm:grid-cols-4 mt-3 items-end">
-                                    @csrf @method('PUT')
-                                    <div><label class="label text-xs mb-1">وضعیت</label><select name="status" class="input input-sm">@foreach(['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refund_awaiting' => 'در انتظار بازپرداخت', 'refunded' => 'بازپرداخت‌شده'] as $k => $v)<option value="{{ $k }}" @selected($ret->status === $k)>{{ $v }}</option>@endforeach</select></div>
-                                    <div><label class="label text-xs mb-1">مبلغ بازپرداخت (تومان)</label><input name="refund_amount" type="number" min="0" value="{{ $ret->refund_amount }}" class="input input-sm" dir="ltr"></div>
-                                    <div><label class="label text-xs mb-1">شماره مرجع بازپرداخت</label><input name="refund_reference" class="input input-sm" dir="ltr" placeholder="برای وضعیت بازپرداخت الزامی"></div>
-                                    <div class="sm:col-span-3"><label class="label text-xs mb-1">یادداشت مدیر</label><input name="admin_note" value="{{ $ret->admin_note }}" class="input input-sm"></div>
-                                    <div class="sm:col-span-4"><button class="btn btn-secondary btn-sm">به‌روزرسانی بازگشت</button></div>
-                                </form>
+                                @if($ret->status !== 'refunded')
+                                    <form method="POST" action="{{ route('admin.orders.returns.update', [$order, $ret->id]) }}" class="grid gap-3 sm:grid-cols-4 mt-3 items-end" data-refund-form>
+                                        @csrf @method('PUT')
+                                        <div><label class="label text-xs mb-1">وضعیت</label><select name="status" class="input input-sm">@foreach(['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refund_awaiting' => 'در انتظار بازپرداخت', 'refunded' => 'بازپرداخت‌شده'] as $k => $v)<option value="{{ $k }}" @selected($ret->status === $k)>{{ $v }}</option>@endforeach</select></div>
+                                        <div><label class="label text-xs mb-1">مبلغ بازپرداخت (تومان)</label><input name="refund_amount" type="number" min="0" value="{{ $ret->refund_amount }}" class="input input-sm" dir="ltr"></div>
+                                        <div><label class="label text-xs mb-1">شماره مرجع بازپرداخت</label><input name="refund_reference" class="input input-sm" dir="ltr" placeholder="برای وضعیت بازپرداخت الزامی"></div>
+                                        <div class="sm:col-span-3"><label class="label text-xs mb-1">یادداشت مدیر</label><input name="admin_note" value="{{ $ret->admin_note }}" class="input input-sm"></div>
+                                        <div class="sm:col-span-4">@include('admin.orders._refund_items', ['order' => $order])</div>
+                                        <div class="sm:col-span-4"><p class="text-xs text-muted mb-2">جمع مبلغ اقلام انتخاب‌شده: <span class="font-bold" data-refund-total-display>۰</span> تومان</p><button class="btn btn-secondary btn-sm">به‌روزرسانی بازگشت</button></div>
+                                    </form>
+                                @endif
                             @endif
                         </div>
                     @endforeach
@@ -142,7 +178,7 @@
                 </form>
 
                 @if($order->payment_status !== 'paid')
-                    <form method="POST" action="{{ route('admin.orders.paid', $order) }}" class="card p-5 space-y-3" onsubmit="return confirm('آیا از ثبت پرداخت تأییدشده با مرجع واردشده مطمئن هستید؟ این عمل لایسنس‌ها را صادر می‌کند.')">
+                    <form method="POST" action="{{ route('admin.orders.paid', $order) }}" class="card p-5 space-y-3" data-confirm="آیا از ثبت پرداخت تأییدشده با مرجع واردشده مطمئن هستید؟ این عمل لایسنس‌ها را صادر می‌کند.">
                         @csrf
                         <h2 class="font-bold">ثبت پرداخت تأییدشده</h2>
                         <p class="text-xs text-muted leading-6">فقط زمانی استفاده کنید که پرداخت واقعاً دریافت و در صورت‌حساب بانکی یا درگاه تأیید شده باشد. مرجع پرداخت الزامی است.</p>
