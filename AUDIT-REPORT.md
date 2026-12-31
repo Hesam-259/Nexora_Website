@@ -64,7 +64,7 @@ migration hardening) was already released at `86662b0` and was re-verified by th
 | `php artisan nexora:backup` (SQLite) | exit 0; archive mode `640`; archive verified and extracted `database.sqlite` restored to fresh file; table counts after restore: `users=0`, `products=5`, `pages=8`, `settings=23`, `migrations=14` |
 | `php artisan config:cache`, `route:cache`, `view:cache` | all exit 0; caches cleared again afterwards (`route:clear`, `view:clear`; local sample `.env` has no database file so `cache:clear` cannot connect — expected in this VM) |
 | `vendor/bin/pint --test` | prints `PASS 214 files`; local static PHP process then exits 139/11 during shutdown (VM issue); GitHub Actions CI enforces a clean-exit Pint run |
-| Backup archive contents test | `AuditRegressionTest::test_backup_archive_includes_private_storage_files` verifies database + private storage entries |
+| Backup archive contents test | `BackupCommandTest::test_backup_archive_includes_private_storage_files` verifies database + private storage entries |
 | CSP/header regression | `AuditRegressionTest::test_csp_uses_per_response_nonce_for_all_inline_and_vite_scripts` |
 
 Local VM limitation: Composer and Pint write valid output and then the static PHP 8.2 binary in this workspace

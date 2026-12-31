@@ -143,36 +143,4 @@ class AuditRegressionTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/\son(?:click|submit|change|load)=/i', $html);
         $this->assertNotNull($user);
     }
-
-    public function test_backup_archive_includes_private_storage_files(): void
-    {
-        $tmpDb = sys_get_temp_dir().'/nexora-audit-'.uniqid().'.sqlite';
-        file_put_contents($tmpDb, str_repeat('sqlite-test-data-', 100));
-        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => $tmpDb]);
-        $privateDir = storage_path('app/private');
-        if (! is_dir($privateDir)) {
-            mkdir($privateDir, 0750, true);
-        }
-        $storedName = 'audit-backup-'.uniqid().'.txt';
-        $storedPath = $privateDir.'/'.$storedName;
-        file_put_contents($storedPath, 'private-storage-content');
-        $dir = storage_path('app/backups');
-        $before = glob($dir.'/nexora-backup-*.zip') ?: [];
-
-        try {
-            $this->artisan('nexora:backup --keep=2')->assertSuccessful();
-            $after = glob($dir.'/nexora-backup-*.zip') ?: [];
-            $new = array_values(array_diff($after, $before));
-            $this->assertNotEmpty($new);
-            $zip = new \ZipArchive;
-            $this->assertTrue($zip->open($new[0]) === true);
-            $this->assertNotFalse($zip->statName('database.sqlite'));
-            $this->assertNotFalse($zip->statName('app/private/'.$storedName));
-            $zip->close();
-            @unlink($new[0]);
-        } finally {
-            @unlink($tmpDb);
-            @unlink($storedPath);
-        }
-    }
 }

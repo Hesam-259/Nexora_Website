@@ -8,7 +8,7 @@
 - [x] Guest merge stock validation, cart summary quantity issues, plan/variant/product validation, checkout request fingerprint, inventory idempotency, shipment/state machine; `CartDownloadIntegrityTest` (11 tests)
 - [x] Unified download entitlement with refund/expired-license/deprecated/traversal/filename checks; `CartDownloadIntegrityTest`
 - [x] Per-response CSP nonce for inline/Vite scripts and removal of inline event handlers; `AuditRegressionTest`
-- [x] Dashboard permission isolation, license deactivation ownership, API token wildcard rejection, timezone/session secure defaults; `AuditRegressionTest` (7 tests)
+- [x] Dashboard permission isolation, license deactivation ownership, API token wildcard rejection, timezone/session secure defaults; `AuditRegressionTest` (6 tests) and backup private-storage check in `BackupCommandTest`
 - [x] New migration for idempotency fingerprint and indexes (rollback/reapply verified on SQLite)
 - [x] Local PHPUnit **160 tests / 1173 assertions**, Vite build, Composer validate/audit, npm audit, SQLite migrate/rollback/re-migrate/seed, backup/restore, doctor, routes (248) and cache checks
 
