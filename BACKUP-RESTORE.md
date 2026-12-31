@@ -1,4 +1,4 @@
-# Backup and Restore — reliability notes (v0.2.1)
+# Backup and Restore — reliability notes (v0.2.2)
 
 `php artisan nexora:backup` now refuses to report success unless a non-empty database backup is inside the archive:
 
@@ -116,5 +116,5 @@ At least once before launch and after major changes, restore a backup into a sta
 
 - License keys and payment records live in the database; restoring an older database will lose orders, licenses and tickets created after that backup. Coordinate with customers if necessary.
 - Never commit backups, dumps, `.env` or uploaded private files to git (they are in `.gitignore`).
-- In the v0.2.1 verification VM (2026-12-31), `mysqldump` was not available. The SQLite backup archived the database plus `storage/app/private` files with mode `640`; `database.sqlite` was extracted, restored into a fresh file and verified (`products=5`, `pages=8`, `settings=23`, `migrations=14`). The MySQL dump path still needs verification on a host with `mysqldump`.
+- In the v0.2.2 verification VM (2026-12-31), `mysqldump` was not available. The SQLite backup archived `database.sqlite` with mode `640`; the archive was extracted, restored into a fresh file and verified (`products=5`, `migrations=15`). The MySQL dump path still needs verification on a host with `mysqldump`.
 - SQLite backups copy the configured database file directly. Run the backup during low activity or maintenance mode when using SQLite so the copied file is a consistent snapshot; on MySQL, `mysqldump --single-transaction` is used.

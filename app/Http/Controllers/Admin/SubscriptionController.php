@@ -32,27 +32,55 @@ class SubscriptionController extends Controller
         $data = $request->validate([
             'status' => ['required', 'in:active,pending,expired,cancelled'],
             'renew_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'renewal_key' => ['nullable', 'string', 'max:100'],
             'auto_renew' => ['nullable', 'boolean'],
         ]);
 
-        DB::transaction(function () use ($subscription, $data, $request, $licenses) {
-            $subscription = Subscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
-            $update = ['status' => $data['status'], 'auto_renew' => $request->boolean('auto_renew')];
-            if (! empty($data['renew_days'])) {
-                $base = $subscription->ends_at && $subscription->ends_at->isFuture() ? $subscription->ends_at->copy() : now();
-                $update['ends_at'] = $base->copy()->addDays((int) $data['renew_days']);
-                $update['status'] = 'active';
+        try {
+            DB::transaction(function () use ($subscription, $data, $request, $licenses) {
+                $subscription = Subscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
+                $update = ['status' => $data['status'], 'auto_renew' => $request->boolean('auto_renew')];
+
+                if (! empty($data['renew_days'])) {
+                    $key = trim((string) ($data['renewal_key'] ?? ''));
+                    // Idempotent renewal: the same form submission (same key) never extends twice.
+                    if ($key !== '' && $subscription->last_renewal_key && hash_equals((string) $subscription->last_renewal_key, $key)) {
+                        return;
+                    }
+                    if ($subscription->status === 'cancelled') {
+                        throw new \RuntimeException('اشتراک لغوشده را نمی‌توان بدون بررسی مجدد تمدید کرد.');
+                    }
+                    $base = $subscription->ends_at && $subscription->ends_at->isFuture() ? $subscription->ends_at->copy() : now();
+                    $expires = $base->addDays((int) $data['renew_days']);
+                    $update['ends_at'] = $expires;
+                    $update['status'] = 'active';
+                    if ($key !== '') {
+                        $update['last_renewal_key'] = $key;
+                    }
+                    $subscription->update($update);
+                    if ($subscription->license) {
+                        $licenses->syncLicenseStatus($subscription->license, 'active', $expires);
+                    }
+
+                    return;
+                }
+
+                if ($data['status'] === 'active' && $subscription->ends_at && $subscription->ends_at->isPast()) {
+                    throw new \RuntimeException('اشتراک منقضی‌شده بدون وارد کردن روز تمدید قابل فعال‌سازی نیست.');
+                }
+
                 $subscription->update($update);
                 if ($subscription->license) {
-                    $licenses->renew($subscription->license, (int) $data['renew_days']);
+                    $licenses->syncLicenseStatus(
+                        $subscription->license,
+                        $data['status'],
+                        $data['status'] === 'active' ? $subscription->ends_at : null
+                    );
                 }
-            } else {
-                $subscription->update($update);
-                if ($subscription->license) {
-                    $licenses->syncLicenseStatus($subscription->license, $data['status'], $data['status'] === 'active' ? $subscription->ends_at : null);
-                }
-            }
-        });
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
         AuditLogger::log('subscription.update', 'ویرایش اشتراک #'.$subscription->id, $subscription);
 
         return back()->with('success', 'اشتراک به‌روزرسانی شد.');

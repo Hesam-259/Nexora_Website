@@ -12,8 +12,8 @@ Nexora is a Persian-first (RTL) technology company website and commerce platform
 - **Customer portal:** dashboard, orders, invoices, licenses and devices, downloads, subscriptions, tickets, service requests, notifications, wishlist, profile/addresses/password.
 - **Admin panel:** Persian RTL dashboard with real data, products and catalog, orders/invoices/returns/inventory, licenses/subscriptions, users/roles/permissions (RBAC), tickets/feedback/messages/service requests, pages/menus/blog/FAQ/banners/testimonials/media, settings, audit log of all admin writes.
 - **Security:** CSRF, rate limiting, RBAC + policies, ownership checks, HTML sanitizer for rich text, MIME/size validated uploads (SVG rejected), private storage for releases and ticket attachments with authorized download routes, internal support notes hidden from customers, encrypted license keys with hash lookup, scoped API tokens, explicit trusted proxies, security headers, honeypot fields.
-- **Tests:** 160 feature tests (1173 assertions) covering public pages, auth and 2FA, RBAC, CMS, commerce, payment state machine, payment reconciliation/placeholder preservation, item-level and full-refund accounting, 2FA hardening, cart/download/idempotency/state-machine integrity, CSP nonce, dashboard isolation, inventory reservations, licensing API, API token abilities, downloads, attachment privacy, backup failures and legacy migration upgrades. See [AUDIT-REPORT.md](AUDIT-REPORT.md) and [CHANGELOG.md](CHANGELOG.md) for the v0.2.1 final changes.
-- **Administrator 2FA:** TOTP two-factor authentication with hashed one-time recovery codes, replay protection and encrypted secrets is available at `/admin/security`.
+- **Tests:** 176 feature tests (1415 assertions) covering public pages, auth and 2FA, RBAC, CMS, commerce, payment state machine, payment reconciliation/placeholder preservation, duplicate-payment handling, partial/full refund accounting and return state machine, inventory restocking, 2FA replay hardening, cart/download/idempotency integrity, CSP nonce, dashboard financial metrics, subscription/license synchronization, release channel and file validation, upload MIME spoofing, HTML sanitizer obfuscation, ticket assignment, backup failures and legacy migration upgrades. See [AUDIT-REPORT.md](AUDIT-REPORT.md) and [CHANGELOG.md](CHANGELOG.md) for the v0.2.2 final changes.
+- **Administrator 2FA:** TOTP two-factor authentication with hashed one-time recovery codes, replay protection and encrypted secrets is available at `/admin/security`. Set `NEXORA_REQUIRE_ADMIN_2FA=true` after staff enroll to enforce it for the admin panel.
 
 ## Requirements
 
@@ -22,6 +22,8 @@ Nexora is a Persian-first (RTL) technology company website and commerce platform
 - Node.js 20+ only on the build machine (to run `npm run build` once). Not needed on the server.
 
 ## Quick start (local development)
+
+`.env.example` is the **local HTTP** template (`APP_ENV=local`, `APP_DEBUG=true`, `APP_URL=http://127.0.0.1:8000`, `SESSION_SECURE_COOKIE=false`). For a production server, start from `.env.production.example` instead (HTTPS, secure cookies, debug off).
 
 ```bash
 cp .env.example .env
@@ -96,7 +98,7 @@ docs/architecture/        Architecture decision records and notes
 - [BACKUP-RESTORE.md](BACKUP-RESTORE.md) — backup and restore procedure
 - [CHANGELOG.md](CHANGELOG.md) — release notes
 - [TODO.md](TODO.md) — delivery checklist and known limits
-- [AUDIT-REPORT.md](AUDIT-REPORT.md) — v0.2.1 independent audit findings, fixes and verification
+- [AUDIT-REPORT.md](AUDIT-REPORT.md) — v0.2.2 independent audit findings, fixes and verification
 - [RELEASE.md](RELEASE.md) — source and production ZIP release packages
 - [docs/architecture/](docs/architecture/) — CMS, commerce, licensing, payments, API, themes
 - [AGENTS.md](AGENTS.md) — conventions for developers and coding agents

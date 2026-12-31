@@ -7,6 +7,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Subscription;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -88,10 +89,11 @@ class LicenseService
             return ['valid' => false, 'reason' => 'expired', 'message' => 'لایسنس منقضی شده است.', 'expires_at' => $license->expires_at->toIso8601String()];
         }
 
+        // The plaintext license key is never echoed back: the client already sent it and
+        // returning secrets enlarges the exposure surface in logs and responses.
         return [
             'valid' => true,
             'license' => [
-                'key' => $license->license_key,
                 'product' => $license->product?->slug,
                 'type' => $license->type,
                 'expires_at' => $license->expires_at?->toIso8601String(),
@@ -181,32 +183,52 @@ class LicenseService
         ]);
     }
 
-    /** Renew a license and every linked subscription consistently. */
+    /**
+     * Renew a license and its non-cancelled linked subscriptions consistently.
+     * Extension starts from the current expiration when it is still in the future,
+     * otherwise from now. A revoked license is never silently reactivated.
+     */
     public function renew(License $license, int $days): void
     {
         DB::transaction(function () use ($license, $days) {
             $license = License::whereKey($license->id)->lockForUpdate()->firstOrFail();
+            if ($license->status === 'revoked') {
+                throw new \RuntimeException('لایسنس لغوشده قابل تمدید نیست.');
+            }
             $base = $license->expires_at && $license->expires_at->isFuture() ? $license->expires_at->copy() : now();
             $expires = $base->addDays($days);
             $license->update(['expires_at' => $expires, 'status' => 'active']);
-            $license->subscriptions()->update(['ends_at' => $expires, 'status' => 'active']);
+            $license->subscriptions()->where('status', '!=', 'cancelled')->update(['ends_at' => $expires, 'status' => 'active']);
         });
     }
 
-    /** Synchronize license status when a subscription is changed by an administrator. */
+    /**
+     * Synchronize license status and expiration with a subscription state.
+     * - pending subscriptions suspend the license (no active entitlement)
+     * - cancelled subscriptions revoke the license
+     * - active subscriptions become expired when the effective end date is in the past
+     */
     public function syncLicenseStatus(License $license, string $subscriptionStatus, $endsAt = null): void
     {
-        $status = match ($subscriptionStatus) {
-            'active' => 'active',
-            'cancelled' => 'revoked',
-            'expired' => 'expired',
-            default => $license->status,
-        };
-        $update = ['status' => $status];
-        if ($endsAt) {
-            $update['expires_at'] = $endsAt;
-        }
-        $license->update($update);
+        DB::transaction(function () use ($license, $subscriptionStatus, $endsAt) {
+            $license = License::whereKey($license->id)->lockForUpdate()->first();
+            if (! $license) {
+                return;
+            }
+            $effectiveEnd = $endsAt ? Carbon::parse($endsAt) : $license->expires_at;
+            $status = match ($subscriptionStatus) {
+                'active' => ($effectiveEnd && $effectiveEnd->isPast()) ? 'expired' : 'active',
+                'cancelled' => 'revoked',
+                'expired' => 'expired',
+                'pending' => $license->status === 'revoked' ? 'revoked' : 'suspended',
+                default => $license->status,
+            };
+            $update = ['status' => $status];
+            if ($endsAt) {
+                $update['expires_at'] = $effectiveEnd;
+            }
+            $license->update($update);
+        });
     }
 
     /** Expire due subscriptions and their licenses. Returns counts. */

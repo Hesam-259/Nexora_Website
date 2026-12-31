@@ -19,7 +19,7 @@ In cPanel/DirectAdmin create a MySQL database and user, and grant all privileges
 
 ## 3. Configure `.env`
 
-Copy `.env.example` to `.env` and fill in:
+Copy `.env.production.example` to `.env` and fill in (`.env.example` is the local HTTP development template and must not be used as-is in production):
 
 | Variable | Value |
 | --- | --- |
@@ -33,14 +33,16 @@ Copy `.env.example` to `.env` and fill in:
 | `DB_HOST` / `DB_PORT` | Usually `localhost` / `3306` |
 | `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | Your MySQL credentials |
 | `SESSION_DRIVER` | `database` |
-| `SESSION_SECURE_COOKIE` | `true` (default `.env.example` for https; set `false` only for local HTTP testing) |
+| `SESSION_SECURE_COOKIE` | `true` (set in `.env.production.example`; keep `true` behind HTTPS. Only `.env.example` local template uses `false`) |
 | `CACHE_STORE` | `database` |
 | `QUEUE_CONNECTION` | `database` (optional; nothing requires a running worker) |
 | `MAIL_MAILER` | `log` by default; set SMTP values when you have them |
 | `PAYMENT_ONLINE_ENABLED` | `false` until you are ready |
 | `ZARINPAL_MERCHANT_ID` / `ZARINPAL_SANDBOX` | Set only when enabling Zarinpal |
+| `PAYMENT_GATEWAY_ATTEMPT_MINUTES` | Minutes an unpaid gateway attempt is reused instead of creating another pending payment (default `15`) |
 | `PAYMENT_SETTLEMENT_TIMEOUT_HOURS` | Hours before an unsettled verified gateway payment is escalated for manual review (default `24`) |
 | `TWO_FACTOR_CHALLENGE_SECONDS` | Lifetime of a pending administrator 2FA login challenge in seconds (default `300`) |
+| `NEXORA_REQUIRE_ADMIN_2FA` | `false` by default; set `true` after all administrators enroll TOTP to enforce 2FA on admin routes |
 | `SMS_ENABLED` | `false` |
 | `RELEASES_DISK` | `local` (private storage) |
 | `RELEASE_ALLOWED_EXTENSIONS` | `zip,exe,msi,apk,dmg,deb,rpm` (remove formats you do not distribute) |
@@ -123,7 +125,7 @@ After configuration and before opening the site, run:
 php artisan nexora:doctor
 ```
 
-It reports dangerous settings (debug mode, http URL, insecure cookies, missing key, wildcard proxies, online payments without credentials) without printing secret values. Fix all `[ERROR]` items before go-live.
+It reports dangerous settings (debug mode, http URL, insecure cookies, missing key, wildcard proxies, online payments without credentials) without printing secret values. It exits non-zero on blocking `[ERROR]` items; fix all of them before go-live. Warnings (unencrypted sessions, log mailer, missing storage link, disabled 2FA enforcement) should be reviewed and documented.
 
 ## 8.2 Scheduled tasks
 
@@ -131,13 +133,21 @@ The scheduler runs `nexora:expire` every 15 minutes (first reconciles verified g
 
 After deploying or restoring an older database that may contain legacy plaintext license keys, run `php artisan nexora:encrypt-licenses --dry-run` and then `php artisan nexora:encrypt-licenses` (take a backup first).
 
-Administrator two-factor authentication (TOTP) is available at `/admin/security` and is strongly recommended for every staff account.
+Administrator two-factor authentication (TOTP) is available at `/admin/security` and is strongly recommended for every staff account. You can enforce it with `NEXORA_REQUIRE_ADMIN_2FA=true` after staff have enrolled.
+
+### Upgrading from v0.2.1 to v0.2.2
+
+1. Back up the database and `storage/` (`php artisan nexora:backup`).
+2. Upload the new code (keep `.env` and `storage/`), then run `composer install --no-dev --optimize-autoloader` if `vendor/` is uploaded.
+3. Run `php artisan migrate --force`. The new migration `2026_12_31_000002_final_integrity_hardening` adds `refunds.provider`, `refunds.payment_id`, `subscriptions.last_renewal_key`, `return_requests.restocked_at`, normalizes legacy `partially_refunded` order status values, scopes duplicate refund references by provider and adds unique indexes. It is additive and preserves historical records.
+4. Clear and rebuild caches: `php artisan optimize:clear && php artisan config:cache && php artisan route:cache && php artisan view:cache`.
+5. Run `php artisan nexora:doctor` and smoke-test login, an order, and the admin dashboard.
 
 ## 9. HTTPS and headers
 
 - Enable the free AutoSSL / Let's Encrypt certificate for the domain.
 - Force HTTPS in `.htaccess` or the host panel.
-- `.env.example` already sets `SESSION_SECURE_COOKIE=true` for its `https://` production template; keep it `true` behind HTTPS and run `php artisan config:cache` after any change. Only use `false` temporarily for local HTTP testing.
+- `.env.production.example` sets `SESSION_SECURE_COOKIE=true`; keep it `true` behind HTTPS and run `php artisan config:cache` after any change. Only use `false` temporarily for local HTTP testing.
 - Security headers (CSP, X-Frame-Options, Referrer-Policy, etc.) are added by `App\Http\Middleware\SecurityHeaders`. The CSP uses a per-response nonce for all inline/Vite scripts and does not allow script `'unsafe-inline'`; `'unsafe-eval'` remains for the standard Alpine.js build.
 
 ## 10. Enabling payments and SMS (optional)

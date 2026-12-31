@@ -104,6 +104,16 @@ class User extends Authenticatable
         return $this->roles->isNotEmpty();
     }
 
+    /** Active staff accounts eligible to be assigned support tickets. */
+    public function scopeEligibleStaff($query)
+    {
+        return $query->where('status', 'active')
+            ->whereHas('roles', function ($role) {
+                $role->where('name', 'super_admin')
+                    ->orWhereHas('permissions', fn ($p) => $p->whereIn('name', ['tickets.manage', 'tickets.view']));
+            });
+    }
+
     public function hasPermission(string $permission): bool
     {
         if ($this->isSuperAdmin()) {

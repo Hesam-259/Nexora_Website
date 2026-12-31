@@ -83,16 +83,19 @@ class HtmlSanitizer
                     continue;
                 }
                 if (in_array($name, ['href', 'src'], true)) {
-                    $scheme = strtolower((string) parse_url($value, PHP_URL_SCHEME));
-                    $isRelative = ! preg_match('/^[a-z][a-z0-9+.-]*:/i', $value);
-                    if (! $isRelative && ! in_array($scheme, ['http', 'https', 'mailto', 'tel'], true)) {
-                        $remove[] = $attr->name;
-                    }
-                    if ($tag === 'img' && $name === 'src' && str_contains($value, 'data:')) {
+                    if (! $this->isSafeUrl($value, $tag)) {
                         $remove[] = $attr->name;
                     }
                 }
-                if ($name === 'target' && $value === '_blank') {
+                if ($name === 'target') {
+                    if ($value !== '_blank') {
+                        $remove[] = $attr->name;
+                    } else {
+                        $child->setAttribute('rel', 'noopener noreferrer');
+                    }
+                }
+                if ($name === 'rel' && $tag === 'a' && $child->getAttribute('target') === '_blank') {
+                    // Force a safe rel regardless of author-provided value.
                     $child->setAttribute('rel', 'noopener noreferrer');
                 }
             }
@@ -102,5 +105,45 @@ class HtmlSanitizer
 
             $this->sanitizeChildren($child);
         }
+    }
+
+    /**
+     * Validate URL attributes as a security boundary.
+     * Control characters and whitespace are removed and HTML entities decoded before the
+     * scheme check, so obfuscated schemes such as "java\tscript:" or entities are rejected.
+     */
+    private function isSafeUrl(string $value, string $tag): bool
+    {
+        $normalized = $this->normalizeUrl($value);
+        if ($normalized === '') {
+            return false;
+        }
+
+        if (preg_match('/^([a-z][a-z0-9+.-]*):/i', $normalized, $match)) {
+            $scheme = strtolower($match[1]);
+            if ($tag === 'img') {
+                return in_array($scheme, ['http', 'https'], true);
+            }
+
+            return in_array($scheme, ['http', 'https', 'mailto', 'tel'], true);
+        }
+
+        // No scheme: relative URL or protocol-relative URL. Reject a colon in the first path
+        // segment when it could be interpreted as a scheme by a browser.
+        if (preg_match('/^[^\/?#]*:/', $normalized)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function normalizeUrl(string $value): string
+    {
+        $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // Remove ASCII control characters, whitespace and zero-width characters that browsers
+        // ignore inside URL schemes.
+        $value = preg_replace('/[\x00-\x20\x7f\x{200B}-\x{200D}\x{FEFF}]+/u', '', $value);
+
+        return (string) $value;
     }
 }

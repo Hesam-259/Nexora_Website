@@ -124,7 +124,7 @@ Route::middleware(['auth', 'active'])->prefix('dashboard')->name('dashboard.')->
 | Admin panel
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'active', 'permission:admin.access', 'admin.2fa'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
 
     // Products
@@ -153,6 +153,7 @@ Route::middleware(['auth', 'active', 'permission:admin.access'])->prefix('admin'
     Route::post('/orders/{order}/mark-paid', [Admin\OrderController::class, 'markPaid'])->name('orders.paid');
     Route::post('/orders/{order}/shipments', [Admin\OrderController::class, 'storeShipment'])->name('orders.shipments.store');
     Route::post('/orders/{order}/refund', [Admin\OrderController::class, 'refund'])->name('orders.refund');
+    Route::post('/orders/{order}/payments/{payment}/resolve-duplicate', [Admin\OrderController::class, 'resolveDuplicate'])->name('orders.duplicate.resolve');
     Route::put('/orders/{order}/returns/{returnId}', [Admin\OrderController::class, 'updateReturn'])->name('orders.returns.update');
     Route::get('/invoices', [Admin\InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/returns', [Admin\ReturnController::class, 'index'])->name('returns.index');

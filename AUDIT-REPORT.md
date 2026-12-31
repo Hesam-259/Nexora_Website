@@ -1,104 +1,164 @@
-# Nexora Audit Report — v0.2.1 (independent final audit)
+# Nexora Audit Report — v0.2.2 (production-readiness audit)
 
-Date: 2026-12-31
-Branch: `freebuff/f27de5b78bd91b3b8e9ee51a`
-Starting commit: `86662b0dcd155b0fa54379d8c7c06c9b801959d9` (`main`, v0.2.0)
+## 1. Scope and baseline
 
-## 1. Scope and method
+- Repository: `Hesam-259/Nexora_Website`, branch `main`.
+- Baseline commit: `83d61a2acb91e4dfe98a04ce47b0940cb372ea4c` (`v0.2.1`).
+- Work branch: `audit/v0.2.2`; release version: `v0.2.2` (backward-compatible bug fixes and hardening).
+- The complete application (controllers, services, models, migrations, views, config, JS/CSS, tests, docs, workflows) was reviewed against the audit findings. Each previously reported issue was re-verified against the current code before changing it; all fixes below are backed by regression tests.
 
-The complete Laravel 12 codebase was re-inspected on top of the released v0.2.0 baseline: routes, middleware,
-controllers (public, customer, admin, auth, API), policies, models, services, migrations, seeders, Blade views,
-assets, console commands, tests, CI/release workflows and documentation. Each finding below was reproduced in code
-or by a failing/regression test before the fix. All v0.2.1 fixes are additive to the v0.2.0 hardening; no existing
-test was weakened or deleted (two tests were corrected only where they asserted the old buggy payment-row count/query
-behaviour: `CommerceTest` placeholder count and `RefundAccountingTest` payment status lookup).
+## 2. Confirmed findings and remediation
 
-## 2. v0.2.1 findings and remediation
+### P1 — Payments, refunds, fulfillment
 
-| ID | Severity | File / method | Root cause | Impact | Fix | Regression test |
-| --- | --- | --- | --- | --- | --- | --- |
-| V21-01 | P0 | `OrderService::markPaid`, `settleVerifiedPayment`, `cancel` | `markPaid` reused the first pending row regardless of placeholder state, overwriting a pending Zarinpal authority/attempt | Lost gateway attempt or false manual payment record | Reuse only unused placeholder rows (matching provider, null `provider_ref`/`ref_id`); otherwise create a new manual row; cancel only unused placeholders; preserve pending gateway attempts | `PaymentReconciliationTest` (manual payment vs pending online attempt, repeated manual confirmation, two attempts settle once) |
-| V21-02 | P0 | `RefundService::completeRefund` | Full refund with only one selected item revoked only selected entitlements; line-sum vs amount check rejected discounted/shipping orders | Customer kept licenses/downloads after full refund; legitimate full refunds failed | Aggregate duplicate entries; for financially complete refunds auto-add all remaining units/allocations and reconcile item sums against the paid amount; mixed physical/digital handled | `RefundIntegrityTest` (selected item, all items/quantities, discount, shipping, mixed order, partial sequence) |
-| V21-03 | P1 | `RefundService::completeRefund` | Duplicate item rows could exceed item quantity/value; duplicate refund reference and non-positive amounts not rejected consistently | Over-refund / duplicate submission and double entitlement manipulation | Validate aggregate quantity and value per item; reject duplicate reference per order and non-positive amounts; enforce remaining refundable value | `RefundIntegrityTest` (duplicate entries, line limit, duplicate reference, non-positive) |
-| V21-04 | P1 | `Admin\OrderController::refund`, `ReturnController::update`, refund views | Admin had no item-level refund control; return update refunded blindly without selected item rows | Staff could not choose quantities/items; mismatch between refund and revoked entitlements | Added `admin.orders.refund` POST route, reusable refund-items partial, item/quantity/amount columns and direct refund form; return form filters selected rows; JS recalculates totals | `RefundIntegrityTest::test_admin_refund_and_return_forms_apply_item_level_selection` |
-| V21-05 | P1 | `ExpireSubscriptionsCommand`, `OrderService` reconciliation | Release/expiry ran without first settling verified pending payments; unsettled verified payments had no timeout escalation | Paid stock/discounts could be released or settled inconsistently; stuck payments without review | `nexora:expire` reconciles verified payments first, then expires, then releases; escalation after `settlement_timeout_hours` (default 24); failed settlement blocks release | `PaymentReconciliationTest` (reconcile before expiration, timeout escalation, delayed callback) |
-| V21-06 | P0 | TOTP/recovery verification in login challenge and security disable | Check-then-write on timestep/recovery codes allowed concurrent reuse | Replay of TOTP code or recovery code (`2FA` bypass) | Centralized `TwoFactorService::consumeTotp()` (conditional update + row lock) and `consumeRecoveryCode()` (locked re-read/remove) | `TwoFactorHardeningTest` (timestep once, recovery single-use, lowercase/nonexistent rejected) |
-| V21-07 | P1 | `LoginController`, `TwoFactorChallengeController` | Pending 2FA challenge had no expiry; stale session state could persist | Replay/delayed challenge completion after credential compromise | Store `two_factor_pending_at`; expire after `TWO_FACTOR_CHALLENGE_SECONDS` (default 300) on GET/POST; clear pending state on success/failure/logout and normal login | `TwoFactorHardeningTest` (expired rejected/cleared, valid clears, normal login clears stale) |
-| V21-08 | P1 | `routes/web.php`, 2FA/security controllers | Sensitive confirmation/disable endpoints lacked dedicated throttles | Brute-force code guessing against an authenticated staff session | Added per-route throttles for security confirmation/disable and related security actions; failed attempts audited | `TwoFactorHardeningTest::test_security_confirmation_endpoint_is_rate_limited` |
-| V21-09 | P1 | `Admin\DashboardController` | Dashboard queried and displayed revenue/orders/users/audit data regardless of the viewer's permissions | Support staff could see financial/order/audit data outside their role | Permission-gated queries and empty collections; stats reflect zero without permission; audit/users/orders/tickets gated independently | `AuditRegressionTest::test_admin_dashboard_only_exposes_data_allowed_by_permissions` |
-| V21-10 | P1 | `CartService::mergeOnLogin` | Merge did not validate stock per product/variant and silently merged unavailable items | Overselling or cart containing impossible quantities after login | Locked transaction merge, per-product/variant stock cap, skip unavailable/inactive items, merge notices flashed to cart | `CartDownloadIntegrityTest` (product stock cap, variant stock separately, inactive skip/notices) |
-| V21-11 | P1 | `CartService::summary`, cart view, checkout | Cart summary ignored current stock for quantities above available (only zero stock), allowing checkout attempts with invalid quantity | Checkout errors/inconsistent totals; customer had no clear correction path | Summary now emits quantity issue per item, marks unavailable, recalculates safe totals; checkout rejects issues; cart page shows notices/max quantities | `CartDownloadIntegrityTest::test_cart_summary_reports_quantity_above_stock_and_blocks_checkout_until_corrected` |
-| V21-12 | P1 | `CartService::add`, `OrderService` validation | Plan/variant IDs from another product or inactive records could be submitted; service/unpurchasable products not consistently rejected | Wrong plan price/entitlement manipulation | Validate product purchasability, plan/variant ownership and active state, variant product match; order creation revalidates `is_purchasable` | `CartDownloadIntegrityTest::test_cart_rejects_invalid_plan_variant_and_product_relationships` |
-| V21-13 | P1 | `OrderService::createFromCart`, new migration | Idempotency key was tied only to the previous order and could be reused with different checkout data once cart was cleared | Key reuse could return/alter the wrong order or hide a new request | Persist `idempotency_request_fingerprint` (key + request/cart fingerprint); same key/fingerprint returns original order, different fingerprint is rejected even with empty cart | `CartDownloadIntegrityTest::test_idempotency_key_reuse_with_different_request_after_cart_cleared_is_rejected` |
-| V21-14 | P1 | `InventoryService::commitOrder`, `releaseOrder` | Reservation transitions were not locked/idempotent against concurrent commands; variant product mismatch not guarded | Double stock movement or release of committed paid stock | Transactional locked transition checks per reservation/order; commit/release idempotent; variant ownership check; only pending reservations transition | `CartDownloadIntegrityTest::test_inventory_commit_and_release_are_idempotent`; existing `InventoryAndRefundTest` |
-| V21-15 | P1 | `Admin\OrderController` shipments/status, `OrderService` state machine | Shipments could be added for unpaid orders; status route bypassed state machine on some paths; paid cancellation needed explicit refusal | Wrong fulfilment/shipping states and inventory consequences | Shipments require paid/processing/shipped-compatible order and valid transition; generic status changes use `transition()`; paid orders must be refunded, not cancelled | `CartDownloadIntegrityTest::test_shipment_requires_paid_order_and_uses_state_machine_for_status` |
-| V21-16 | P0 | `DownloadController::canDownload` and download/list actions | Download authorization and dashboard listing used different rules; refunded/revoked/expired licenses coexisting with historical `download_access` could remain downloadable; deprecated versions/traversal/filename unsafe | Unauthorized access to paid files or inconsistent entitlements | Unified `canDownload()` for download and listing: free OR active valid license OR paid/partially-refunded digital order item without a license; any existing invalid/revoked/expired license denies; digital types only; deprecated versions and unsafe paths 404; filename sanitized | `CartDownloadIntegrityTest` (refund revokes and hides listing, physical/expired deny, deprecated/traversal reject, filename sanitized) |
-| V21-17 | P1 | `LicenseService::expireDue`, `Api\LicenseApiController` | Expiry batch could abort on one bad row; API license endpoint could expose unpublished products | Partial expiry failure; draft product metadata leak | Chunked per-record expiry with `failed` count; API only for published products | Existing `LicenseApiTest`, `SubscriptionTest`/expiry tests; `nexora:expire` smoke |
-| V21-18 | P1 | `Customer\LicenseController::deactivate`, Admin API token store | Staff with `licenses.view` passed policy view on customer route and could deactivate another user's activation; admin could submit wildcard `*` API ability not offered | Cross-customer mutation / over-privileged token creation | Explicit customer ownership abort for deactivation; API token abilities restricted to declared config list (wildcard rejected) | `AuditRegressionTest` (staff forbidden/owner succeeds; wildcard rejected, declared accepted) |
-| V21-19 | P1 | `SecurityHeaders`, Blade layouts/partials, `resources/js/app.js` | CSP required `script-src 'unsafe-inline'`; inline `onsubmit`/`onclick` confirm handlers and inline scripts had no nonce | Weak XSS mitigation; any HTML injection could execute script | Per-response CSP nonce shared to views and `Vite::useCspNonce`; all inline scripts/JSON-LD tagged with nonce; inline handlers replaced with delegated `data-confirm`; script `'unsafe-inline'` removed (keeping `'unsafe-eval'` for Alpine and style `'unsafe-inline'`) | `AuditRegressionTest` (header nonce matches every script tag, no unsafe-inline in script-src, no inline event handlers on public/admin pages) |
-| V21-20 | P2 | `config/app.php`, `config/session.php`, `.env.example` | Default timezone and secure-cookie behavior depended on environment; `.env.example` shipped `SESSION_SECURE_COOKIE=false` with https URL | Wrong local time display / insecure production cookie if template copied | `APP_TIMEZONE` default `Asia/Tehran`; session `secure` defaults true for https `APP_URL`; production `.env.example` uses `SESSION_SECURE_COOKIE=true`; new env settings documented | `AuditRegressionTest::test_default_timezone_is_asia_tehran`; doctor check |
-| V21-21 | P2 | `Admin\ProductController::storeVariant` and migration/indexes | Duplicate assignment cosmetic bug; new queries lacked supporting indexes for order/payment/refund lookups | Minor code smell; slower refund/payment lookups at scale | Removed duplicate assignment; migration adds `orders.idempotency_request_fingerprint` and indexes on `payments(order_id,status)` / `refunds(order_id,reference)` with rollback | Migration fresh/rollback/reapply smoke on SQLite; `PaymentReconciliationTest` |
+1. **Partial refunds blocked fulfillment** (previously known).
+   - Files: `app/Services/RefundService.php`, `app/Services/OrderService.php`, `app/Models/Order.php`, `app/Http/Controllers/Admin/OrderController.php`, `app/Http/Controllers/Customer/OrderController.php`, migration `2026_12_31_000002_final_integrity_hardening.php`.
+   - Root cause: partial refund set both `payment_status` and fulfillment `status` to `partially_refunded`; transition map and shipment/return checks required `paid`.
+   - Fix: payment and fulfillment state are separate. Partial refund sets only `payment_status=partially_refunded`; fulfillment `status` remains processing/shipped/etc. Full refund sets `payment_status=refunded` and terminal `status=refunded`. Shipment/return checks use `Order::isPaidForFulfillment()` / `canRequestReturn()` (paid or partially refunded with remaining refundable balance). Legacy rows with `status=partially_refunded` are normalized in the migration.
+   - Tests: `FinalHardeningTest` partial refund before shipment, after shipment, shipping remaining items, multiple partial refunds, over-refund rejection, return after partial refund, full refund; updated `RefundAccountingTest` and `InventoryAndRefundTest`.
 
-## 3. Previously verified v0.2.0 baseline (unchanged and retained)
+2. **Multiple payment attempts and duplicate successful charges** (previously known).
+   - Files: `app/Services/Payments/ZarinpalGateway.php`, `app/Services/OrderService.php`, `app/Http/Controllers/Admin/OrderController.php`, `routes/web.php`, `resources/views/admin/orders/show.blade.php`, `config/nexora.php`.
+   - Root cause: initiation could create a second pending payment while one was active; second verified payments stayed in `verified_pending_settlement` and retried forever; no admin resolution path.
+   - Fix: initiation locks the order, reuses active unpaid attempts within `PAYMENT_GATEWAY_ATTEMPT_MINUTES` (default 15) and cancels expired ones. Verification locks order/payment and validates authority, order, amount and currency. Duplicate successful charges become terminal `duplicate_charge` (`settlement_error=duplicate_payment_for_paid_order`); cancelled/not-payable/amount-mismatch become `manual_review`. Admin route `admin.orders.duplicate.resolve` records a confirmed refund linked via `refunds.payment_id` or dismisses with a required audit note; duplicate charges stay in dashboard/reconciliation totals.
+   - Tests: `FinalHardeningTest` payment initiation idempotency, duplicate charge resolution and reconciliation loop; updated `PaymentStateMachineTest`, `PaymentReconciliationTest`, `PaymentFinalizationTest`.
 
-The v0.2.0 hardening (payment state machine and `verified_pending_settlement`, canonical payment uniqueness,
-refund accounting table, cart merge identity, checkout race/cart lock, password-change session/token revocation,
-administrator TOTP enrollment/challenge, backup permissions/uniqueness, encrypted license keys and legacy
-encryption command, RBAC/policies, private attachment/release authorization, API token abilities, SQLite/MySQL/MariaDB
-migration hardening) was already released at `86662b0` and was re-verified by the full test suite below.
+3. **TOTP replay when disabling 2FA** (previously known).
+   - Files: `app/Http/Controllers/Admin/SecurityController.php`, `app/Services/TwoFactorService.php`.
+   - Fix: `disable()` verifies password and consumes the matched timestep atomically via `consumeTotp()`; enrollment/login/disable codes are single-use, recovery codes remain atomically single-use, and disable clears all 2FA state. Route-level rate limiting remains.
+   - Tests: `FinalHardeningTest` replay of enrollment code rejected for disable + atomic consumption; updated `TwoFactorAuthTest` to use a fresh timestep after enrollment.
 
-## 4. Verification performed locally (2026-12-31, PHP 8.2.28)
+4. **Subscription/license state inconsistency** (previously known).
+   - Files: `app/Services/LicenseService.php`, `app/Http/Controllers/Admin/SubscriptionController.php`, `app/Models/Subscription.php`, `resources/views/admin/subscriptions/index.blade.php`.
+   - Fix: transactional `syncLicenseStatus`: pending → suspended, cancelled → revoked, expired → expired, active past `ends_at` → expired. Reactivating an expired subscription requires a future `ends_at`. Renewal extends from existing future end date, refuses cancelled/revoked, and is idempotent through hidden `renewal_key` stored in `subscriptions.last_renewal_key`.
+   - Tests: `FinalHardeningTest::test_subscription_and_license_states_stay_consistent_with_idempotent_renewal`.
 
-| Command / check | Result |
+5. **Refund state machine, reference namespace, accounting** (previously known).
+   - Files: `app/Services/RefundService.php`, `app/Http/Controllers/Admin/ReturnController.php`, migration.
+   - Fix: explicit return transition graph (`requested → approved|rejected`, `approved → received|rejected`, `received → refund_awaiting|refunded`, `refund_awaiting → refunded`; terminal rejected/refunded; repeated completion rejected under lock). Refund references are unique per `(provider, reference)` globally via `refunds.provider` (default `manual`); legacy duplicates renamed to preserve history. Existing item-level accounting (aggregated quantities, remaining balance, full-refund reconciliation, entitlement revocation) retained and tested.
+   - Tests: `FinalHardeningTest` provider-unique refs, return state machine, restock; updated `InventoryAndRefundTest`; `RefundAccountingTest`, `RefundIntegrityTest`.
+
+6. **Inventory restocking after physical returns** (previously known).
+   - Files: `app/Services/RefundService.php`, `app/Services/InventoryService.php`, `app/Http/Controllers/Admin/ReturnController.php`, `app/Http/Controllers/Admin/OrderController.php`, views.
+   - Fix: restock only on `received` with explicit authorized `restock` confirmation; only physical/hybrid/bundle items; idempotent movement reference `RETURN-{returnId}-ITEM-{itemId}` plus `return_requests.restocked_at`; partial quantities supported.
+   - Tests: `FinalHardeningTest` return restock with duplicate-restock prevention; `InventoryAndRefundTest`.
+
+### P1/P2 — Downloads, releases, uploads, XSS
+
+7. **Free physical products gained software downloads** (previously known).
+   - Files: `app/Http/Controllers/Customer/DownloadController.php`.
+   - Fix: digital type check (`software, digital, hybrid, bundle`) happens before free/paid logic in the shared entitlement rule used by both the download center and the download endpoint.
+   - Tests: `FinalHardeningTest::test_free_physical_product_does_not_receive_software_download` and download list behavior.
+
+8. **Future-dated, fileless and channel-mixed releases** (previously known).
+   - Files: `app/Models/ProductVersion.php`, `app/Http/Controllers/Customer/DownloadController.php`, `app/Http/Controllers/Api/LicenseApiController.php`, `app/Http/Controllers/Admin/ProductController.php`.
+   - Fix: `ProductVersion` scopes `available`/`forChannel` exclude unpublished/future, deprecated, empty path and missing files on the private disk; download endpoint rejects future dates and unsafe paths; latest-version API takes `channel=stable|beta` and returns only that channel; `is_latest` is scoped per product+channel in admin.
+   - Tests: `FinalHardeningTest` release channel/latest/date/file and latest-version API filtering; `CartDownloadIntegrityTest`.
+
+9. **Secure release/product upload handling** (previously known).
+   - Files: `app/Services/MediaService.php`, `app/Http/Controllers/Admin/ProductController.php`, `config/nexora.php`.
+   - Fix: explicit `mime_map` and `releases.mime_map`; extension must be allowed and compatible with detected MIME; active/executable content and SVG rejected; server-derived safe extension; size limits; private disk; replacement/deletion removes old files; DB failure cleans up stored files.
+   - Tests: `FinalHardeningTest` release MIME spoof rejection, media MIME spoof rejection and orphan cleanup on simulated DB failure.
+
+10. **HTML sanitizer URL obfuscation** (previously known).
+    - Files: `app/Services/HtmlSanitizer.php`.
+    - Fix: URL normalization strips control characters/whitespace, decodes HTML entities, rejects mixed-case/obfuscated `javascript:`/`data:`/`vbscript:` schemes, forces safe `rel` on links with target, preserves permitted rich text.
+    - Tests: `FinalHardeningTest::test_html_sanitizer_blocks_obfuscated_urls_and_keeps_safe_markup`; existing sanitizer tests.
+
+11. **License API secret exposure** (previously known).
+    - Files: `app/Http/Controllers/Api/LicenseApiController.php`.
+    - Fix: successful validation response no longer returns plaintext `key`; expiry, revocation, product mismatch, activation limits and token abilities remain enforced.
+    - Tests: `FinalHardeningTest` latest-version API no key echo; `LicenseApiTest`, `ApiTokenSecurityTest`.
+
+### P2 — Reporting, tickets, configuration, CI
+
+12. **Dashboard revenue omitted partial refunds** (previously known).
+    - Files: `app/Http/Controllers/Admin/DashboardController.php`, `resources/views/admin/dashboard.blade.php`.
+    - Fix: documented metrics: gross paid revenue, completed refunds, net revenue, partial/full refunded counts, pending, failed and duplicate-charge counts; unpaid orders never counted as revenue and refunds never counted as positive revenue.
+    - Tests: `FinalHardeningTest::test_dashboard_financial_metrics_include_partial_refunds_and_duplicates`; `DashboardIsolationTest`.
+
+13. **Ticket assignment allowed non-staff** (previously known).
+    - Files: `app/Http/Controllers/Admin/TicketController.php`, `app/Models/User.php`.
+    - Fix: `User::eligibleStaff()` filters active staff accounts; assignment validation and staff list use the same scope; removal handled; ticket attachment privacy and internal-note query filtering remain.
+    - Tests: `FinalHardeningTest::test_ticket_assignment_requires_eligible_active_staff`; `AttachmentPrivacyTest`, `TicketSecurityTest`.
+
+14. **Local env template unsafe for HTTP** (previously known).
+    - Files: `.env.example`, `.env.production.example`, `README.md`, `DEPLOYMENT.md`, `SECURITY.md`.
+    - Fix: `.env.example` is local HTTP-safe (`APP_ENV=local`, `APP_DEBUG=true`, `APP_URL=http://127.0.0.1:8000`, `SESSION_SECURE_COOKIE=false`); production template keeps `APP_ENV=production`, `APP_DEBUG=false`, HTTPS URL, secure cookies, encrypted sessions. Docs explain the split and upgrade steps.
+    - Tests: `FinalHardeningTest::test_env_templates_separate_local_and_production_security`; existing `AuditRegressionTest`.
+
+15. **CI ignored doctor failures** (previously known).
+    - Files: `.github/workflows/ci.yml`, `.github/workflows/release.yml` (default `v0.2.2`).
+    - Fix: doctor step is blocking (no `|| true`) and runs with a production-like env; workflow default version updated to `v0.2.2`.
+
+### Additional findings found during this audit
+
+16. **Unsafe release path crashed download listing/API** (new).
+    - Files: `app/Http/Controllers/Customer/DownloadController.php`, `app/Http/Controllers/Api/LicenseApiController.php`.
+    - Root cause: `Storage::exists()` on a path containing `..` throws `PathTraversalDetected`, causing 500 instead of 404 on listing/latest-version.
+    - Fix: shared safe-path check before `exists()`; download endpoint returns 404, listing/API skip unsafe rows.
+    - Tests: `CartDownloadIntegrityTest::test_deprecated_and_unsafe_release_versions_are_rejected` (now passes as 404 rather than exception).
+
+17. **Media upload test gap and orphan cleanup** (hardened further).
+    - Files: `app/Services/MediaService.php`.
+    - Fix: store file first, catch DB failure and delete the stored file before rethrowing; tests use real content-based MIME detection to prove spoofing is rejected.
+    - Tests: `FinalHardeningTest::test_media_upload_rejects_spoofed_mime_and_cleans_up_orphan_files_on_db_failure`.
+
+18. **Optional admin 2FA enforcement policy** (new, per audit section 9).
+    - Files: `app/Http/Middleware/RequireAdminTwoFactor.php`, `bootstrap/app.php`, `routes/web.php`, `config/nexora.php`, `app/Console/Commands/DoctorCommand.php`.
+    - Fix: `NEXORA_REQUIRE_ADMIN_2FA` (default false to avoid locking out existing admins) enforces an enrolled, confirmed second factor for admin routes; doctor warns when disabled.
+    - Tests: `FinalHardeningTest` policy/middleware behavior; `TwoFactorAuthTest`, `TwoFactorHardeningTest`.
+
+## 3. Verification results (local VM, 2026-12-31)
+
+| Gate | Result |
 | --- | --- |
-| `php vendor/bin/phpunit --colors=never` | **OK (160 tests, 1173 assertions)**, SQLite in-memory |
-| `npm run build` | success (Vite production assets in `public/build/manifest.json`) |
-| `composer validate --strict` | `./composer.json is valid` (local static PHP exits 139 on shutdown after output; see note) |
-| `composer audit` | `No security vulnerability advisories found.` (same shutdown note) |
-| `npm audit --audit-level=high` | `found 0 vulnerabilities` (exit 0) |
-| `php artisan route:list --json` | 248 routes |
-| `php artisan migrate:fresh --seed --force` on disposable SQLite file | exit 0 |
-| `php artisan migrate:rollback --step=1 --force` then `migrate --force` | exit 0; new `2026_12_31_000001_add_idempotency_request_fingerprint_and_indexes` rolled back and re-applied |
-| `php artisan nexora:doctor` on sample production env | exit 1 with expected configuration errors/warnings (empty `APP_KEY`, http URL, `SESSION_SECURE_COOKIE=false` in local sample .env, log mailer, no storage link, no shipping rate); no secrets printed |
-| `php artisan nexora:expire` | exit 0: `Settled payments: 0, payments needing review: 0, expired subscriptions: 0, expired licenses: 0, cancelled expired orders: 0` |
-| `php artisan nexora:backup` (SQLite) | exit 0; archive mode `640`; archive verified and extracted `database.sqlite` restored to fresh file; table counts after restore: `users=0`, `products=5`, `pages=8`, `settings=23`, `migrations=14` |
-| `php artisan config:cache`, `route:cache`, `view:cache` | all exit 0; caches cleared again afterwards (`route:clear`, `view:clear`; local sample `.env` has no database file so `cache:clear` cannot connect — expected in this VM) |
-| `vendor/bin/pint --test` | prints `PASS 214 files`; local static PHP process then exits 139/11 during shutdown (VM issue); GitHub Actions CI enforces a clean-exit Pint run |
-| Backup archive contents test | `BackupCommandTest::test_backup_archive_includes_private_storage_files` verifies database + private storage entries |
-| CSP/header regression | `AuditRegressionTest::test_csp_uses_per_response_nonce_for_all_inline_and_vite_scripts` |
+| `php artisan test` (SQLite in-memory) | **OK — 176 tests, 1415 assertions** |
+| Fresh migration + seed | passed (SQLite) |
+| Rollback last migration + re-migrate | passed (`2026_12_31_000002_final_integrity_hardening`) |
+| `composer validate --strict` | valid |
+| `composer audit` | no security advisories |
+| `npm audit` | 0 vulnerabilities |
+| `npm run build` | passed (Vite production assets) |
+| `vendor/bin/pint` | fixed 2 style issues; `pint --test` clean (static PHP shutdown signal issue noted below) |
+| `php artisan nexora:doctor` (production-like env) | exit 0, only expected warnings (session encryption, log mailer, storage link, shipping flat rate, 2FA policy off) |
+| Backup/restore smoke | SQLite backup ZIP created with SHA-256, extracted and restored into fresh DB (`products=5`, `migrations=15`) |
+| MySQL 8 / MariaDB 10.11 / Playwright | run in GitHub Actions CI on the PR/merge commit |
 
-Local VM limitation: Composer and Pint write valid output and then the static PHP 8.2 binary in this workspace
-terminates with signal 139/11 during shutdown; PHPUnit and Artisan commands exit normally. CI is the authoritative
-full lint/MySQL/MariaDB/Browser gate.
+Local VM limitation: local static PHP 8.2 sometimes exits with signal 139/11 after Pint/Composer output; PHPUnit/Artisan commands exit normally. CI is the authoritative lint/MySQL/MariaDB/browser gate.
 
-## 5. Security results
+## 4. Security review summary
 
-- Fixed: payment placeholder overwrite, refund entitlement reconciliation and aggregate validation, atomic 2FA
-  consumption, challenge expiry/throttles, dashboard data isolation, guest merge stock, cart quantity/plan/variant
-  validation, checkout request fingerprint, inventory transition idempotency, shipment/state-machine guards,
-  unified download authorization (refund/expired/deprecated/traversal/filename), license activation ownership,
-  API wildcard rejection, nonce-based CSP without script `'unsafe-inline'`, secure cookie/timezone defaults.
-- Verified retained controls: RBAC + policies, customer isolation tests, internal ticket notes hidden at query
-  level, private attachment/release authorization, API token abilities/expiry/revocation, encrypted license keys
-  with hash lookup, CSRF, rate limiting, explicit trusted proxies, security headers, `noindex` admin, signed
-  expiring password reset tokens, backup permissions/uniqueness.
-- Remaining limitations: CSP still requires `'unsafe-eval'` for the standard Alpine.js build and style
-  `'unsafe-inline'` for dynamic style attributes; email verification remains optional/disabled; live Zarinpal,
-  SMS/SMTP and live `mysqldump` host verification are not available in this environment.
+- **Authentication:** password hashing, login throttling, session regeneration, active-user middleware, password reset token hashing/expiry, 2FA challenges expire and are rate-limited.
+- **Authorization:** server-side RBAC + policies on every admin/customer mutation; duplicate resolution and return restocking check `orders.manage`; ticket assignment limited to active staff; IDOR tests cover orders, tickets, attachments, licenses and downloads.
+- **2FA:** TOTP secrets encrypted, enrollment/login/disable timesteps consumed atomically, recovery codes single-use; optional admin enforcement via `NEXORA_REQUIRE_ADMIN_2FA`.
+- **API:** bearer tokens hashed, abilities required per route (no wildcard), expiry/revocation enforced; license validation no longer echoes plaintext key.
+- **Uploads:** MIME + extension compatibility map, active content and SVG rejection, size limits, server-generated names, private storage for releases/attachments, orphan cleanup on DB failure.
+- **XSS:** output escaped; CMS rich text sanitized with stricter URL normalization; CSP nonce for scripts (remaining `unsafe-eval` for Alpine.js standard build and style `unsafe-inline` documented).
+- **Payments:** online gateways disabled by default; authority/order/amount/currency checks, idempotent initiation, locked verification/settlement, duplicate charge kept visible with admin workflow, no paid status without verified evidence.
+- **Database integrity:** additive migration with unique/index constraints, reversible `down()`, legacy data preserved; tested on SQLite locally and via CI on MySQL/MariaDB.
+- **Session/config:** local HTTP-safe `.env.example`; production `.env.production.example` keeps HTTPS/secure cookies/debug off; blocking CI doctor check.
 
-## 6. CI and release state
+## 5. Remaining limitations
 
-- GitHub Actions workflows (SQLite, MySQL 8, MariaDB 10.11, frontend build/audit, Playwright browser QA,
-  release packaging) run on the PR/merge commit for this branch; results are recorded in the final release report
-  and GitHub Actions run history.
-- `VERSION` is `v0.2.1`; the release workflow publishes `nexora-source-v0.2.1.zip`,
-  `nexora-production-v0.2.1.zip`, `SHA256SUMS.txt` and release notes without overwriting v0.2.0.
+- No live Zarinpal merchant credentials were available; Zarinpal REST v4 flow is implemented and HTTP-mocked only. Complete sandbox and live checklist before enabling online payments.
+- No live SMS/SMTP credentials were tested; log drivers are defaults.
+- `mysqldump` backup path requires a host with `mysqldump` and `proc_open()`; only SQLite backup/restore was exercised locally (MySQL path runs in CI where available, otherwise verify on host).
+- CSP still requires `'unsafe-eval'` for the standard Alpine.js build and style `'unsafe-inline'` for dynamic style attributes.
+- Customer self-service 2FA and optional email verification are not implemented; admin 2FA enforcement is opt-in.
+- Automated gateway refund API calls are not implemented; refunds are recorded manually with confirmed reference.
+- Local VM has no browser/MySQL runtime; browser E2E and MySQL/MariaDB results come from GitHub Actions CI.
 
-## 7. Release verdict
+## 6. Release artifacts
 
-All local gates available in this VM passed on the v0.2.1 working tree (PHPUnit 160 tests / 1173 assertions, Vite
-build, Composer/npm audits, SQLite migrate/rollback/re-migrate/seed, backup/restore, doctor, cache checks, routes).
-No known P0/P1 code, financial, security or migration defect remains from the listed and independently found issues.
-Remaining limitations are external credentials/services and documented CSP/Alpine constraints.
+- Source archive: `nexora-source-v0.2.2.zip`
+- Production archive: `nexora-production-v0.2.2.zip`
+- Checksums: `SHA256SUMS.txt` (generated and verified by the release workflow; published with the GitHub release)
+- `VERSION` is `v0.2.2`; release workflow defaults to `v0.2.2` and does not overwrite `v0.2.1`.
+- Production archive excludes `.env` secrets, tests, local SQLite databases, logs and caches; includes `vendor` production dependencies, built assets and `.env.production.example`.
 
-**Verdict: READY WITH DOCUMENTED LIMITATIONS**
+## 7. Final verdict
+
+All confirmed P0/P1/P2 findings from the audit prompt and the additional findings were fixed with regression tests. Local SQLite tests, migration rollback/re-migrate, Pint, Composer/npm audits, Vite build, doctor and SQLite backup/restore passed. MySQL/MariaDB and browser QA are verified through the PR's GitHub Actions workflows.
+
+**Verdict: READY WITH DOCUMENTED LIMITATIONS** (external payment/SMS/SMTP credentials, host `mysqldump`, and the documented CSP/Alpine constraints remain).

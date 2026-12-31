@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\RequireAdminTwoFactor;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyApiToken;
 use Illuminate\Foundation\Application;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => EnsurePermission::class,
             'active' => EnsureActiveUser::class,
             'api.token' => VerifyApiToken::class,
+            'admin.2fa' => RequireAdminTwoFactor::class,
         ]);
         // Trust only explicitly configured proxy addresses/CIDRs (TRUSTED_PROXIES=10.0.0.1,10.0.0.0/24).
         // No proxy trust by default, and a wildcard is never accepted.

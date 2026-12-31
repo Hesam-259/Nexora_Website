@@ -108,7 +108,7 @@ class PaymentReconciliationTest extends TestCase
         $order->refresh();
         $online->refresh();
         $this->assertSame('paid', $order->payment_status);
-        $this->assertSame('verified_pending_settlement', $online->status);
+        $this->assertSame('duplicate_charge', $online->status);
         $this->assertSame('duplicate_payment_for_paid_order', $online->settlement_error);
         $this->assertSame('888888', $online->ref_id);
         $this->assertSame(1, Payment::where('order_id', $order->id)->where('status', 'verified')->count());
@@ -127,7 +127,7 @@ class PaymentReconciliationTest extends TestCase
 
         $response->assertSessionHas('error');
         $this->assertSame('paid', $order->fresh()->payment_status);
-        $this->assertSame('verified_pending_settlement', $second->fresh()->status);
+        $this->assertSame('duplicate_charge', $second->fresh()->status);
         $this->assertSame('duplicate_payment_for_paid_order', $second->fresh()->settlement_error);
         $this->assertSame(1, Payment::where('order_id', $order->id)->where('status', 'verified')->count());
         $this->assertSame(1, License::where('user_id', $user->id)->count());
@@ -146,7 +146,7 @@ class PaymentReconciliationTest extends TestCase
 
         $this->assertSame('paid', $order->fresh()->payment_status);
         $this->assertSame('verified', $first->fresh()->status);
-        $this->assertSame('verified_pending_settlement', $second->fresh()->status);
+        $this->assertSame('duplicate_charge', $second->fresh()->status);
         $this->assertSame('duplicate_payment_for_paid_order', $second->fresh()->settlement_error);
         $this->assertSame(1, Payment::where('order_id', $order->id)->where('status', 'verified')->count());
         $this->assertSame(1, License::where('user_id', $user->id)->count());

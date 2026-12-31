@@ -61,6 +61,9 @@ class DoctorCommand extends Command
         if (config('nexora.shipping.flat_rate') === null && ! config('nexora.shipping.free_shipping_enabled')) {
             $warnings[] = 'Physical shipping has no flat rate and free shipping is disabled. Physical checkout will ask for a manual quote.';
         }
+        if (! config('nexora.security.require_admin_2fa', false)) {
+            $warnings[] = 'NEXORA_REQUIRE_ADMIN_2FA is disabled. Administrators can access the panel with only a password; enable this policy after administrators have enrolled TOTP.';
+        }
 
         foreach ($issues as $issue) {
             $this->error('[ERROR] '.$issue);

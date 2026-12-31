@@ -9,7 +9,7 @@ class Subscription extends Model
 {
     protected $fillable = [
         'user_id', 'product_id', 'plan_id', 'license_id', 'order_id', 'status', 'starts_at',
-        'ends_at', 'auto_renew', 'price', 'billing_interval',
+        'ends_at', 'auto_renew', 'last_renewal_key', 'price', 'billing_interval',
     ];
 
     protected function casts(): array

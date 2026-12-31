@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Refund extends Model
 {
     protected $fillable = [
-        'order_id', 'return_request_id', 'user_id', 'amount', 'status', 'reference', 'reason',
+        'order_id', 'payment_id', 'return_request_id', 'user_id', 'amount', 'status', 'provider', 'reference', 'reason',
         'confirmed_by', 'confirmed_at', 'notes',
     ];
 

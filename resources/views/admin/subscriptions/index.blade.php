@@ -22,6 +22,7 @@
                 @if($canManage)
                     <form method="POST" action="{{ route('admin.subscriptions.update', $sub) }}" class="grid gap-3 sm:grid-cols-5 items-end mt-4 pt-4 border-t border-line">
                         @csrf @method('PUT')
+                        <input type="hidden" name="renewal_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                         <div><label class="label text-xs mb-1">وضعیت</label><select name="status" class="input input-sm">@foreach(['active' => 'فعال', 'pending' => 'در انتظار پرداخت', 'expired' => 'منقضی', 'cancelled' => 'لغوشده'] as $k => $v)<option value="{{ $k }}" @selected($sub->status === $k)>{{ $v }}</option>@endforeach</select></div>
                         <div><label class="label text-xs mb-1">تمدید (روز)</label><input name="renew_days" type="number" min="1" class="input input-sm" dir="ltr" placeholder="مثلاً 30"></div>
                         <label class="flex items-center gap-2 text-sm pb-2"><input type="checkbox" name="auto_renew" value="1" class="checkbox" @checked($sub->auto_renew)> تمدید خودکار</label>

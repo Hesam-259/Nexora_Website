@@ -94,8 +94,8 @@ class OrderController extends Controller
     public function storeShipment(Request $request, Order $order, OrderService $orders)
     {
         abort_unless(auth()->user()->hasPermission('orders.manage'), 403);
-        if ($order->payment_status !== 'paid') {
-            return back()->with('error', 'ثبت اطلاعات ارسال فقط برای سفارش پرداخت‌شده مجاز است.');
+        if (! $order->isPaidForFulfillment()) {
+            return back()->with('error', 'ثبت اطلاعات ارسال فقط برای سفارش پرداخت‌شده (یا دارای بازپرداخت جزئی) مجاز است.');
         }
         $data = $request->validate([
             'carrier' => ['nullable', 'string', 'max:120'],
@@ -152,6 +152,27 @@ class OrderController extends Controller
         return back()->with('success', 'بازپرداخت ثبت شد.');
     }
 
+    public function resolveDuplicate(Request $request, Order $order, Payment $payment, RefundService $refunds)
+    {
+        abort_unless(auth()->user()->hasPermission('orders.manage'), 403);
+        if ($payment->order_id !== $order->id) {
+            abort(404);
+        }
+        $data = $request->validate([
+            'action' => ['required', 'in:refunded,dismissed'],
+            'reference' => ['nullable', 'string', 'max:190', 'required_if:action,refunded'],
+            'note' => ['nullable', 'string', 'max:1000', 'required_if:action,dismissed'],
+        ], [], ['action' => 'اقدام', 'reference' => 'شماره مرجع بازپرداخت', 'note' => 'یادداشت']);
+        try {
+            $payment = $refunds->resolveDuplicateCharge($payment, $data['action'], $data['reference'] ?? null, $data['note'] ?? null, auth()->id());
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+        AuditLogger::log('order.duplicate.resolve', "بررسی پرداخت تکراری سفارش {$order->order_number} — اقدام: {$data['action']}", $payment);
+
+        return back()->with('success', $data['action'] === 'refunded' ? 'بازپرداخت پرداخت تکراری ثبت شد.' : 'بررسی پرداخت تکراری بسته شد.');
+    }
+
     public function updateReturn(Request $request, Order $order, int $returnId, RefundService $refunds)
     {
         abort_unless(auth()->user()->hasPermission('orders.manage'), 403);
@@ -166,9 +187,10 @@ class OrderController extends Controller
             'items.*.selected' => ['nullable'],
             'items.*.quantity' => ['nullable', 'integer', 'min:0'],
             'items.*.amount' => ['nullable', 'integer', 'min:0'],
+            'restock' => ['nullable', 'boolean'],
         ], [], ['status' => 'وضعیت', 'refund_reference' => 'شماره مرجع بازپرداخت']);
         try {
-            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $this->refundItems($data['items'] ?? []));
+            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $this->refundItems($data['items'] ?? []), $request->boolean('restock'));
         } catch (\RuntimeException|\InvalidArgumentException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }

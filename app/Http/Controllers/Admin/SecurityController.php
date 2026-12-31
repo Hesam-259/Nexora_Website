@@ -85,8 +85,18 @@ class SecurityController extends Controller
 
             return back()->withErrors(['password' => 'رمز عبور نادرست است.']);
         }
-        $valid = $totp->verify((string) $user->two_factor_secret, $data['code']) !== null;
-        if (! $valid && $twoFactor->consumeRecoveryCode($user, $data['code'])) {
+        $valid = false;
+        $timestep = $totp->verify((string) $user->two_factor_secret, $data['code']);
+        if ($timestep !== null) {
+            // Consume the TOTP timestep atomically so the same code cannot be replayed
+            // to disable 2FA a second time within its validity window.
+            $valid = $twoFactor->consumeTotp($user, $timestep);
+            if (! $valid) {
+                AuditLogger::log('security.2fa.disable_failed', 'استفاده مجدد از کد تأیید برای غیرفعال‌سازی', $user);
+
+                return back()->withErrors(['code' => 'این کد قبلاً استفاده شده است. کد جدید را وارد کنید.']);
+            }
+        } elseif ($twoFactor->consumeRecoveryCode($user, $data['code'])) {
             $valid = true;
         }
         if (! $valid) {

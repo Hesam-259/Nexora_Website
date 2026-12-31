@@ -128,8 +128,20 @@ class ProductController extends Controller
             'alt' => ['nullable', 'string', 'max:255'],
         ], [], ['image' => 'تصویر']);
         $file = $request->file('image');
-        $path = $file->storeAs('products/'.$product->id, Str::uuid()->toString().'.'.strtolower($file->getClientOriginalExtension() ?: 'jpg'), 'public');
-        $product->images()->create(['path' => $path, 'alt' => $request->alt ?: $product->name, 'sort_order' => (int) $product->images()->max('sort_order') + 1]);
+        // Derive the stored extension from the detected image type (not the client filename).
+        $extension = match ((string) $file->getMimeType()) {
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            default => 'jpg',
+        };
+        $path = $file->storeAs('products/'.$product->id, Str::uuid()->toString().'.'.$extension, 'public');
+        try {
+            $product->images()->create(['path' => $path, 'alt' => $request->alt ?: $product->name, 'sort_order' => (int) $product->images()->max('sort_order') + 1]);
+        } catch (\Throwable $e) {
+            Storage::disk('public')->delete($path);
+            throw $e;
+        }
         AuditLogger::log('update', 'افزودن تصویر به محصول '.$product->name, $product);
 
         return back()->with('success', 'تصویر اضافه شد.');
@@ -280,6 +292,14 @@ class ProductController extends Controller
             if (! in_array($ext, $allowed, true)) {
                 return back()->withInput()->withErrors(['file' => 'پسوند فایل مجاز نیست. فرمت‌های مجاز: '.implode(', ', $allowed)])->withFragment('versions');
             }
+            $mime = (string) $file->getMimeType();
+            $allowedMimes = (array) config('nexora.releases.mime_map.'.$ext, []);
+            if ($allowedMimes === [] || ! in_array($mime, $allowedMimes, true)) {
+                return back()->withInput()->withErrors(['file' => 'نوع واقعی فایل با پسوند آن هم‌خوانی ندارد.'])->withFragment('versions');
+            }
+            if ((int) $file->getSize() > (int) config('nexora.releases.max_kb') * 1024) {
+                return back()->withInput()->withErrors(['file' => 'حجم فایل نسخه بیش از حد مجاز است.'])->withFragment('versions');
+            }
             $safe = Str::slug($product->slug).'-'.preg_replace('/[^A-Za-z0-9._-]/', '-', $data['version']).'-'.Str::random(6).'.'.$ext;
             $path = $file->storeAs('releases/'.$product->id, $safe, config('nexora.releases.disk', 'local'));
             if (! $path) {
@@ -289,21 +309,32 @@ class ProductController extends Controller
             $size = $file->getSize();
             $checksum = hash_file('sha256', $file->getRealPath());
         }
-        if ($request->boolean('is_latest')) {
-            $product->versions()->update(['is_latest' => false]);
+        try {
+            DB::transaction(function () use ($product, $data, $path, $fileName, $size, $checksum, $request) {
+                if ($request->boolean('is_latest')) {
+                    // Latest is tracked per release channel; stable and beta never overwrite each other.
+                    $product->versions()->where('channel', $data['channel'])->update(['is_latest' => false]);
+                }
+                $product->versions()->create([
+                    'version' => $data['version'],
+                    'channel' => $data['channel'],
+                    'file_path' => $path,
+                    'file_name' => $fileName,
+                    'file_size' => $size,
+                    'release_notes' => app(HtmlSanitizer::class)->clean($data['release_notes'] ?? ''),
+                    'system_requirements' => $data['system_requirements'] ?? null,
+                    'is_latest' => $request->boolean('is_latest'),
+                    'checksum_sha256' => $checksum,
+                    'released_at' => $data['released_at'] ?? now(),
+                ]);
+            });
+        } catch (\Throwable $e) {
+            // Roll back the stored file when the database write fails halfway through.
+            if ($path) {
+                Storage::disk(config('nexora.releases.disk', 'local'))->delete($path);
+            }
+            throw $e;
         }
-        $product->versions()->create([
-            'version' => $data['version'],
-            'channel' => $data['channel'],
-            'file_path' => $path,
-            'file_name' => $fileName,
-            'file_size' => $size,
-            'release_notes' => app(HtmlSanitizer::class)->clean($data['release_notes'] ?? ''),
-            'system_requirements' => $data['system_requirements'] ?? null,
-            'is_latest' => $request->boolean('is_latest'),
-            'checksum_sha256' => $checksum,
-            'released_at' => $data['released_at'] ?? now(),
-        ]);
         AuditLogger::log('update', 'افزودن نسخه '.$data['version'].' برای '.$product->name, $product);
 
         return back()->with('success', 'نسخه جدید ثبت شد.')->withFragment('versions');
@@ -315,7 +346,7 @@ class ProductController extends Controller
         abort_unless($version->product_id === $product->id, 404);
         $data = $request->validate(['is_latest' => ['nullable', 'boolean'], 'is_deprecated' => ['nullable', 'boolean'], 'channel' => ['required', 'in:stable,beta']]);
         if ($request->boolean('is_latest')) {
-            $product->versions()->whereKeyNot($version->id)->update(['is_latest' => false]);
+            $product->versions()->where('channel', $data['channel'])->whereKeyNot($version->id)->update(['is_latest' => false]);
         }
         $version->update(['is_latest' => $request->boolean('is_latest'), 'is_deprecated' => $request->boolean('is_deprecated'), 'channel' => $data['channel']]);
         AuditLogger::log('update', 'ویرایش نسخه '.$version->version.' محصول '.$product->name, $version);
@@ -327,10 +358,11 @@ class ProductController extends Controller
     {
         $this->authorizePerm('products.manage');
         abort_unless($version->product_id === $product->id, 404);
-        if ($version->file_path) {
-            Storage::disk(config('nexora.releases.disk', 'local'))->delete($version->file_path);
-        }
+        $filePath = $version->file_path;
         $version->delete();
+        if ($filePath) {
+            Storage::disk(config('nexora.releases.disk', 'local'))->delete($filePath);
+        }
         AuditLogger::log('update', 'حذف نسخه '.$version->version.' محصول '.$product->name, $product);
 
         return back()->with('success', 'نسخه حذف شد.')->withFragment('versions');

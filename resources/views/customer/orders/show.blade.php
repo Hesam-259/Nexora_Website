@@ -3,13 +3,15 @@
 @section('content')
     <div class="mb-4"><a href="{{ route('dashboard.orders.index') }}" class="text-sm text-muted hover:text-text">→ بازگشت به سفارش‌ها</a></div>
 
-    @if($order->payment_status !== 'paid' && $order->status !== 'cancelled')
+    @if(in_array($order->payment_status, ['unpaid', 'pending'], true) && $order->status !== 'cancelled')
         <div class="alert alert-warning mb-5 text-sm leading-7">
             <strong>پرداخت آنلاین فعلاً فعال نیست.</strong> این سفارش در انتظار تأیید و هماهنگی پرداخت است. کارشناسان Nexora با شما تماس می‌گیرند. تا زمان ثبت پرداخت تأییدشده، لایسنس و دسترسی دانلود صادر نمی‌شود.
-            @if($order->payment_status !== 'refunded')
-                <form method="POST" action="{{ route('checkout.pay', $order) }}" class="mt-2">@csrf<input type="hidden" name="gateway" value="zarinpal"><button class="btn btn-secondary btn-xs">تلاش برای پرداخت آنلاین</button></form>
-            @endif
+            <form method="POST" action="{{ route('checkout.pay', $order) }}" class="mt-2">@csrf<input type="hidden" name="gateway" value="zarinpal"><button class="btn btn-secondary btn-xs">تلاش برای پرداخت آنلاین</button></form>
         </div>
+    @elseif($order->payment_status === 'refunded')
+        <div class="alert alert-warning mb-5 text-sm leading-7">این سفارش به‌طور کامل بازپرداخت شده است.</div>
+    @elseif($order->payment_status === 'partially_refunded')
+        <div class="alert alert-warning mb-5 text-sm leading-7">بخشی از مبلغ این سفارش بازپرداخت شده است. اقلام باقی‌مانده طبق روند عادی ارسال و پشتیبانی می‌شوند.</div>
     @endif
 
     <div class="grid gap-5 lg:grid-cols-[1fr_320px] items-start">
@@ -71,20 +73,20 @@
                 </div>
             @endif
 
-            @if($order->payment_status === 'paid')
+            @if($order->canRequestReturn())
                 <div class="card p-5">
                     <h2 class="font-bold mb-3">درخواست بازگشت کالا</h2>
                     @foreach($order->returnRequests as $ret)
                         <div class="rounded-xl border border-line p-4 text-sm mb-3">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="badge badge-primary">{{ ['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refunded' => 'بازپرداخت‌شده'][$ret->status] ?? $ret->status }}</span>
+                                <span class="badge badge-primary">{{ ['requested' => 'ثبت‌شده', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'received' => 'دریافت‌شده', 'refund_awaiting' => 'در انتظار بازپرداخت', 'refunded' => 'بازپرداخت‌شده'][$ret->status] ?? $ret->status }}</span>
                                 <span class="text-xs text-muted">{{ jalali($ret->created_at) }}</span>
                             </div>
                             <p class="mt-2 text-muted leading-7">{{ $ret->reason }}</p>
                             @if($ret->refund_amount !== null)<p class="mt-1 text-xs">مبلغ بازپرداخت: {{ toman($ret->refund_amount) }}</p>@endif
                         </div>
                     @endforeach
-                    @if($order->returnRequests->whereNotIn('status', ['rejected'])->isEmpty())
+                    @if($order->returnRequests->whereIn('status', ['requested', 'approved', 'received', 'refund_awaiting'])->isEmpty())
                         <form method="POST" action="{{ route('dashboard.orders.return', $order) }}" class="space-y-3">
                             @csrf
                             <textarea name="reason" rows="3" class="input" placeholder="دلیل درخواست بازگشت را توضیح دهید..." required>{{ old('reason') }}</textarea>
@@ -100,7 +102,7 @@
             <div class="card p-5 text-sm space-y-3">
                 <h2 class="font-bold">اطلاعات سفارش</h2>
                 <div class="flex justify-between gap-2"><span class="text-muted">شماره سفارش</span><bdi dir="ltr" class="font-bold">{{ $order->order_number }}</bdi></div>
-                <div class="flex justify-between gap-2"><span class="text-muted">وضعیت پرداخت</span><span class="badge {{ $order->payment_status === 'paid' ? 'badge-success' : 'badge-warning' }}">{{ $order->payment_status_label }}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-muted">وضعیت پرداخت</span><span class="badge {{ $order->payment_status === 'paid' ? 'badge-success' : (in_array($order->payment_status, ['partially_refunded', 'refunded'], true) ? 'badge-info' : 'badge-warning') }}">{{ $order->payment_status_label }}</span></div>
                 @if($order->placed_at)<div class="flex justify-between gap-2"><span class="text-muted">تاریخ ثبت</span><span>{{ jalali($order->placed_at) }}</span></div>@endif
                 @if($order->paid_at)<div class="flex justify-between gap-2"><span class="text-muted">تاریخ پرداخت</span><span>{{ jalali($order->paid_at) }}</span></div>@endif
                 <div class="divider"></div>
@@ -119,7 +121,7 @@
                                 <p class="font-medium">{{ ['manual' => 'هماهنگی دستی', 'bank_transfer' => 'کارت به کارت / بانکی', 'zarinpal' => 'زرین‌پال', 'other' => 'سایر'][$p->provider] ?? $p->provider }}</p>
                                 @if($p->provider_ref)<p class="text-xs text-muted">مرجع: <bdi dir="ltr">{{ $p->provider_ref }}</bdi></p>@endif
                             </div>
-                            <span class="badge {{ $p->status === 'verified' ? 'badge-success' : ($p->status === 'pending' ? 'badge-warning' : 'badge-muted') }}">{{ ['pending' => 'در انتظار', 'verified' => 'تأییدشده', 'failed' => 'ناموفق', 'cancelled' => 'لغوشده', 'refunded' => 'بازپرداخت'][$p->status] ?? $p->status }}</span>
+                            <span class="badge {{ $p->status === 'verified' ? 'badge-success' : ($p->status === 'pending' ? 'badge-warning' : 'badge-muted') }}">{{ ['pending' => 'در انتظار', 'verified' => 'تأییدشده', 'failed' => 'ناموفق', 'cancelled' => 'لغوشده', 'refunded' => 'بازپرداخت', 'duplicate_charge' => 'در حال بررسی', 'manual_review' => 'در حال بررسی', 'duplicate' => 'بررسی‌شده'][$p->status] ?? $p->status }}</span>
                         </div>
                     @endforeach
                 </div>

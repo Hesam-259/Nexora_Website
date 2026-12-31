@@ -13,7 +13,7 @@ Send a private message to the site owner (contact details are configured in Admi
 - Suspended users (`status != active`) cannot log in and are logged out by the `active` middleware on the next request.
 - Session ID regenerated on login; session invalidated on logout; password change/reset invalidates other/all sessions, rotates remember tokens and revokes API tokens.
 - Administrator TOTP two-factor authentication is available at `/admin/security` with encrypted secret storage, hashed one-time recovery codes, replay protection and a login challenge. Passwords alone never complete login for an enrolled administrator.
-- `SESSION_SECURE_COOKIE` must be `true` in production behind HTTPS; `config/session.php` defaults it to true when `APP_URL` starts with `https://`, and `.env.example` ships `SESSION_SECURE_COOKIE=true`.
+- `SESSION_SECURE_COOKIE` must be `true` in production behind HTTPS; `config/session.php` defaults it to true when `APP_URL` starts with `https://`, and `.env.production.example` ships `SESSION_SECURE_COOKIE=true`. The `.env.example` template is local-HTTP only (`APP_ENV=local`, `SESSION_SECURE_COOKIE=false`).
 - Password reset uses signed tokens with expiry and throttled endpoints.
 
 ### Authorization
@@ -59,7 +59,7 @@ Send a private message to the site owner (contact details are configured in Admi
 
 ## Operational recommendations
 
-- Set `APP_DEBUG=false` in production (default in `.env.example`).
+- Set `APP_DEBUG=false` in production (default in `.env.production.example`).
 - Use HTTPS everywhere and `SESSION_SECURE_COOKIE=true`.
 - Rotate the admin password and any API tokens after setup; delete staff accounts that leave.
 - Restrict `admin.access` to trusted staff; `super_admin` has all permissions.
@@ -83,6 +83,16 @@ Send a private message to the site owner (contact details are configured in Admi
 - Password change/reset invalidates other/all sessions, rotates remember tokens and revokes API tokens.
 - `nexora:doctor` reports dangerous production settings without printing secrets.
 
+## v0.2.2 production-readiness audit hardening
+
+- Payment state and fulfillment state are separate: partial refunds no longer block shipping or further valid returns; full refunds are terminal. Duplicate successful gateway payments become terminal `duplicate_charge` (never silently discarded) with an admin resolution workflow; verified payments for cancelled/not-payable orders become `manual_review`.
+- Gateway initiation is idempotent and locked per order; verification locks the payment row, validates authority/order/amount/currency and runs settlement in a transaction.
+- Admin 2FA disable consumes the TOTP timestep atomically (enrollment, login and disable codes are single-use); recovery codes remain single-use. Optional `NEXORA_REQUIRE_ADMIN_2FA=true` enforces a second factor for admin routes after staff enroll; disabled by default to avoid lockout and reported as a `nexora:doctor` warning.
+- Downloads require a digital product type (`software`, `digital`, `hybrid`, `bundle`) before free/entitlement logic; free physical products cannot receive software downloads. Future-dated, fileless, missing-file, deprecated and unsafe-path releases are denied; the latest-version API supports an explicit `stable`/`beta` channel and no longer echoes the plaintext license key.
+- Uploads validate detected MIME against an explicit extension map, reject active/executable content and SVG, derive server-side extensions from detected MIME and remove orphaned files if database persistence fails. `HtmlSanitizer` strips control characters/whitespace, decodes entities and rejects obfuscated dangerous URL schemes.
+- Ticket assignment is restricted to active eligible staff. Return restocking requires an explicit authorized `restock` confirmation and is idempotent (`return_requests.restocked_at` + inventory movement reference).
+- CI `nexora:doctor` is blocking (no `|| true`) and runs with a production-like environment. `.env.example` is HTTP-safe for local development; production security defaults are in `.env.production.example`.
+
 ## Known limitations / not verified
 
 - No real Zarinpal merchant account or SMS provider was available; Zarinpal code follows the documented REST v4 flow but has not completed a live payment. Do not enable online payments without a sandbox/live test.
@@ -90,6 +100,6 @@ Send a private message to the site owner (contact details are configured in Admi
 - Optional email verification is not implemented; accounts are not blocked on unverified email. Do not claim verification emails are delivered until SMTP is configured and the workflow is enabled.
 - `mysqldump`-based backup depends on `proc_open()` and a `mysqldump` binary on the host; on locked-down shared hosting use the host's backup tool. Passwords are passed via environment variables, not argv.
 - Legacy plaintext license keys remain readable for compatibility and are encrypted on next save. Run `php artisan nexora:encrypt-licenses --dry-run` then `php artisan nexora:encrypt-licenses` on production after taking a backup.
-- Local v0.2.1 verification ran on SQLite (160 tests / 1173 assertions, fresh migrate/seed, rollback/re-migrate, backup/restore, cache and route checks). MySQL 8.0 and MariaDB 10.11 were verified in GitHub Actions CI on the v0.2.0 code commit `551aa70` and are re-run on the v0.2.1 PR/merge commit.
-- Playwright browser QA passed in GitHub Actions CI on v0.2.0 code commit `551aa70` (92 screenshots, five viewports, three themes, public/customer/admin pages, zero console/network errors or horizontal overflow); screenshots were manually inspected. The same browser QA workflow runs on the v0.2.1 PR/merge commit; local VM has no browser runtime for visual inspection (CSP nonce and `data-confirm` changes are covered by HTTP/HTML regression tests, not by local pixel review).
+- Local v0.2.2 verification ran on SQLite (176 tests / 1415 assertions, fresh migrate/seed, rollback/re-migrate, backup/restore, cache and route checks). MySQL 8.0 and MariaDB 10.11 plus Playwright browser QA are executed in GitHub Actions CI on the v0.2.2 PR/merge commit.
+- The Playwright browser QA workflow runs on the v0.2.2 PR/merge commit. The local VM has no browser runtime, so UI changes in this release (dashboard, order/return/subscription views) are covered by HTTP/view regression tests and CI browser QA, not by local visual review.
 - Dependency advisories were resolved in `composer.lock` (egulias/email-validator 4.0.7, league/commonmark 2.12.1, nesbot/carbon 3.17.0, nette/utils 4.1.7); run `composer audit` after future updates.

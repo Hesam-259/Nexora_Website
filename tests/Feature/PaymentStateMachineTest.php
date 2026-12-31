@@ -221,7 +221,7 @@ class PaymentStateMachineTest extends TestCase
         $this->assertSame('cancelled', $order->status);
         $this->assertSame('unpaid', $order->payment_status);
         $payment->refresh();
-        $this->assertSame('verified_pending_settlement', $payment->status);
+        $this->assertSame('manual_review', $payment->status);
         $this->assertSame('order_cancelled_before_callback', $payment->settlement_error);
         $this->assertSame('444444', $payment->ref_id);
         $this->assertSame(0, License::where('user_id', $user->id)->count());
@@ -268,7 +268,7 @@ class PaymentStateMachineTest extends TestCase
         $response->assertSessionHas('error');
 
         $this->assertSame('paid', $order->fresh()->payment_status);
-        $this->assertSame('verified_pending_settlement', $second->fresh()->status);
+        $this->assertSame('duplicate_charge', $second->fresh()->status);
         $this->assertSame('duplicate_payment_for_paid_order', $second->fresh()->settlement_error);
         $this->assertSame(1, License::where('user_id', $user->id)->count());
     }
