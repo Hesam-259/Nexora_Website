@@ -30,4 +30,26 @@ class ProductVersion extends Model
     {
         return ! empty($this->file_path);
     }
+
+    /** Downloadable publication rules: not deprecated, has a file path and is not future-dated. */
+    public function scopeAvailable($query)
+    {
+        return $query->where('is_deprecated', false)
+            ->whereNotNull('file_path')
+            ->where('file_path', '!=', '')
+            ->where(fn ($q) => $q->whereNull('released_at')->orWhere('released_at', '<=', now()));
+    }
+
+    /** Channel selection: stable requests only get stable releases; beta requests only beta. */
+    public function scopeForChannel($query, string $channel)
+    {
+        return $query->where('channel', $channel === 'beta' ? 'beta' : 'stable');
+    }
+
+    public function isPublishedNow(): bool
+    {
+        return ! $this->is_deprecated
+            && ! empty($this->file_path)
+            && ($this->released_at === null || ! $this->released_at->isFuture());
+    }
 }

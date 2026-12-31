@@ -22,6 +22,23 @@ return [
         'image_mimes' => ['jpg', 'jpeg', 'png', 'webp', 'gif'],
         'document_mimes' => ['pdf', 'zip', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv'],
         'attachment_mimes' => ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'zip', 'txt', 'log', 'csv'],
+        // Detected MIME types allowed for each upload extension (extension and content must match).
+        'mime_map' => [
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png' => ['image/png'],
+            'webp' => ['image/webp'],
+            'gif' => ['image/gif'],
+            'pdf' => ['application/pdf'],
+            'zip' => ['application/zip', 'application/x-zip-compressed', 'multipart/x-zip'],
+            'doc' => ['application/msword'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+            'xls' => ['application/vnd.ms-excel'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'],
+            'txt' => ['text/plain'],
+            'log' => ['text/plain'],
+            'csv' => ['text/plain', 'text/csv', 'application/csv'],
+        ],
     ],
 
     'releases' => [
@@ -29,6 +46,22 @@ return [
         'max_kb' => 512000,
         // Only enable formats Nexora actually distributes. Comma-separated in .env.
         'allowed_extensions' => array_values(array_filter(array_map('trim', explode(',', env('RELEASE_ALLOWED_EXTENSIONS', 'zip,exe,msi,apk,dmg,deb,rpm'))))),
+        // Detected MIME types allowed for each release extension. Archives and installers
+        // are often detected as zip or generic binary data, so those are accepted explicitly.
+        'mime_map' => [
+            'zip' => ['application/zip', 'application/x-zip-compressed', 'multipart/x-zip', 'application/octet-stream'],
+            'apk' => ['application/vnd.android.package-archive', 'application/zip', 'application/java-archive', 'application/octet-stream'],
+            'jar' => ['application/java-archive', 'application/zip'],
+            'exe' => ['application/x-dosexec', 'application/x-msdownload', 'application/vnd.microsoft.portable-executable', 'application/octet-stream'],
+            'msi' => ['application/x-msi', 'application/x-ms-installer', 'application/octet-stream', 'application/x-dosexec'],
+            'dmg' => ['application/x-apple-diskimage', 'application/octet-stream', 'application/zlib'],
+            'deb' => ['application/vnd.debian.binary-package', 'application/x-debian-package', 'application/x-archive', 'application/octet-stream'],
+            'rpm' => ['application/x-rpm', 'application/x-redhat-package-manager', 'application/octet-stream'],
+            'tar' => ['application/x-tar', 'application/x-gzip', 'application/gzip', 'application/octet-stream'],
+            'gz' => ['application/gzip', 'application/x-gzip', 'application/octet-stream'],
+            'pdf' => ['application/pdf'],
+            'txt' => ['text/plain'],
+        ],
     ],
 
     'inventory' => [
@@ -60,12 +93,16 @@ return [
     'security' => [
         // Pending two-factor login challenge lifetime in seconds.
         'two_factor_challenge_seconds' => (int) env('TWO_FACTOR_CHALLENGE_SECONDS', 300),
+        // Optional enforced policy: when true, administrators without 2FA are sent to /admin/security.
+        'require_admin_2fa' => filter_var(env('NEXORA_REQUIRE_ADMIN_2FA', false), FILTER_VALIDATE_BOOL),
     ],
 
     'payments' => [
         'online_enabled' => env('PAYMENT_ONLINE_ENABLED', false),
         // Verified gateway payments left unsettled longer than this are escalated for manual review.
         'settlement_timeout_hours' => (int) env('PAYMENT_SETTLEMENT_TIMEOUT_HOURS', 24),
+        // An unpaid gateway attempt is reused within this window instead of creating another one.
+        'gateway_attempt_minutes' => (int) env('PAYMENT_GATEWAY_ATTEMPT_MINUTES', 15),
         'default' => env('PAYMENT_DEFAULT_GATEWAY', 'manual'),
         'gateways' => [
             'manual' => ['title' => 'پرداخت دستی / هماهنگی با پشتیبانی', 'enabled' => true],

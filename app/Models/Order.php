@@ -100,4 +100,18 @@ class Order extends Model
     {
         return $this->payment_status === 'paid';
     }
+
+    /** Payment states that still allow fulfilment (remaining items may ship/return). */
+    public function isPaidForFulfillment(): bool
+    {
+        return in_array($this->payment_status, ['paid', 'partially_refunded'], true)
+            && ! in_array($this->status, ['cancelled', 'refunded'], true);
+    }
+
+    /** A return request can be opened while paid (fully or partially) and not fully refunded. */
+    public function canRequestReturn(): bool
+    {
+        return in_array($this->payment_status, ['paid', 'partially_refunded'], true)
+            && ! in_array($this->status, ['cancelled', 'refunded'], true);
+    }
 }

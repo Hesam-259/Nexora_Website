@@ -10,8 +10,10 @@
         <a href="{{ route('admin.orders.index') }}" class="btn btn-ghost btn-sm">→ بازگشت به سفارش‌ها</a>
     </div>
 
-    @if($order->payment_status !== 'paid')
+    @if(in_array($order->payment_status, ['unpaid', 'pending'], true))
         <div class="alert alert-warning mb-5 text-sm leading-7">این سفارش پرداخت‌نشده است. تا زمانی که پرداخت تأییدشده ثبت نشود، لایسنس صادر نمی‌شود و هیچ تغییر وضعیتی به «پرداخت‌شده» بدون مرجع معتبر پذیرفته نمی‌شود.</div>
+    @elseif($order->payment_status === 'refunded')
+        <div class="alert alert-warning mb-5 text-sm leading-7">این سفارش به‌طور کامل بازپرداخت شده و در وضعیت نهایی قرار دارد.</div>
     @endif
 
     <div class="grid gap-5 xl:grid-cols-[1fr_380px] items-start">
@@ -81,8 +83,17 @@
                                 <p class="text-xs text-danger mt-0.5">وضعیت بررسی: <bdi dir="ltr">{{ $payment->settlement_error }}</bdi></p>
                             @endif
                         </div>
-                        <span class="badge {{ $payment->status === 'verified' ? 'badge-success' : ($payment->status === 'pending' ? 'badge-warning' : 'badge-muted') }}">{{ ['pending' => 'در انتظار', 'verified' => 'تأییدشده', 'verified_pending_settlement' => 'تأیید درگاه، در انتظار تسویه', 'failed' => 'ناموفق', 'cancelled' => 'لغوشده', 'refunded' => 'بازپرداخت', 'duplicate' => 'تکراری'][$payment->status] ?? $payment->status }}</span>
+                        <span class="badge {{ $payment->status === 'verified' ? 'badge-success' : (in_array($payment->status, ['pending', 'duplicate_charge', 'manual_review'], true) ? 'badge-warning' : 'badge-muted') }}">{{ ['pending' => 'در انتظار', 'verified' => 'تأییدشده', 'verified_pending_settlement' => 'تأیید درگاه، در انتظار تسویه', 'failed' => 'ناموفق', 'cancelled' => 'لغوشده', 'refunded' => 'بازپرداخت', 'duplicate' => 'تکراری (بررسی‌شده)', 'duplicate_charge' => 'پرداخت اضافی — در انتظار بررسی', 'manual_review' => 'نیازمند بررسی دستی'][$payment->status] ?? $payment->status }}</span>
                     </div>
+                    @if($canManage && ($payment->status === 'duplicate_charge' || ($payment->status === 'verified_pending_settlement' && $payment->settlement_error === 'duplicate_payment_for_paid_order')))
+                        <form method="POST" action="{{ route('admin.orders.duplicate.resolve', [$order, $payment]) }}" class="grid gap-2 sm:grid-cols-4 items-end w-full mt-2 pt-2 border-t border-line" data-confirm="آیا از ثبت نتیجه بررسی پرداخت تکراری مطمئن هستید؟">
+                            @csrf
+                            <div><label class="label text-xs mb-1">اقدام</label><select name="action" class="input input-sm"><option value="refunded">ثبت بازپرداخت پرداخت اضافی</option><option value="dismissed">بستن بررسی بدون بازپرداخت</option></select></div>
+                            <div><label class="label text-xs mb-1">شماره مرجع بازپرداخت</label><input name="reference" class="input input-sm" dir="ltr" placeholder="برای بازپرداخت الزامی"></div>
+                            <div><label class="label text-xs mb-1">یادداشت مدیر</label><input name="note" class="input input-sm" placeholder="برای بستن بررسی الزامی"></div>
+                            <div><button class="btn btn-secondary btn-sm">ثبت نتیجه بررسی</button></div>
+                        </form>
+                    @endif
                 @empty
                     <p class="text-sm text-muted">پرداختی ثبت نشده است.</p>
                 @endforelse
@@ -157,6 +168,7 @@
                                         <div><label class="label text-xs mb-1">شماره مرجع بازپرداخت</label><input name="refund_reference" class="input input-sm" dir="ltr" placeholder="برای وضعیت بازپرداخت الزامی"></div>
                                         <div class="sm:col-span-3"><label class="label text-xs mb-1">یادداشت مدیر</label><input name="admin_note" value="{{ $ret->admin_note }}" class="input input-sm"></div>
                                         <div class="sm:col-span-4">@include('admin.orders._refund_items', ['order' => $order])</div>
+                                        <div class="sm:col-span-4"><label class="flex items-center gap-2 text-xs"><input type="checkbox" name="restock" value="1" class="checkbox"> کالای فیزیکی مرجوعی سالم است و پس از «دریافت‌شده» به موجودی اضافه شود</label></div>
                                         <div class="sm:col-span-4"><p class="text-xs text-muted mb-2">جمع مبلغ اقلام انتخاب‌شده: <span class="font-bold" data-refund-total-display>۰</span> تومان</p><button class="btn btn-secondary btn-sm">به‌روزرسانی بازگشت</button></div>
                                     </form>
                                 @endif
@@ -172,12 +184,12 @@
                 <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="card p-5 space-y-3">
                     @csrf @method('PUT')
                     <h2 class="font-bold">تغییر وضعیت سفارش</h2>
-                    <div><label class="label text-xs mb-1" for="status">وضعیت</label><select id="status" name="status" class="input input-sm">@foreach(config('nexora.order_statuses') as $k => $v)@continue($k === 'paid' && $order->payment_status !== 'paid')<option value="{{ $k }}" @selected($order->status === $k)>{{ $v }}</option>@endforeach</select></div>
+                    <div><label class="label text-xs mb-1" for="status">وضعیت</label><select id="status" name="status" class="input input-sm">@foreach(config('nexora.order_statuses') as $k => $v)@continue(in_array($k, ['paid', 'partially_refunded'], true) || ($k === 'refunded' && $order->payment_status !== 'refunded'))<option value="{{ $k }}" @selected($order->status === $k)>{{ $v }}</option>@endforeach</select></div>
                     <div><label class="label text-xs mb-1" for="admin_note">یادداشت مدیر (اختیاری)</label><textarea id="admin_note" name="admin_note" rows="2" class="input input-sm">{{ $order->admin_note }}</textarea></div>
                     <button class="btn btn-primary btn-sm w-full">ذخیره وضعیت</button>
                 </form>
 
-                @if($order->payment_status !== 'paid')
+                @if(in_array($order->payment_status, ['unpaid', 'pending'], true))
                     <form method="POST" action="{{ route('admin.orders.paid', $order) }}" class="card p-5 space-y-3" data-confirm="آیا از ثبت پرداخت تأییدشده با مرجع واردشده مطمئن هستید؟ این عمل لایسنس‌ها را صادر می‌کند.">
                         @csrf
                         <h2 class="font-bold">ثبت پرداخت تأییدشده</h2>
@@ -193,7 +205,7 @@
             <div class="card p-5 text-sm space-y-3">
                 <h2 class="font-bold">خلاصه</h2>
                 <div class="flex justify-between gap-2"><span class="text-muted">وضعیت سفارش</span><span class="badge badge-primary">{{ $order->status_label }}</span></div>
-                <div class="flex justify-between gap-2"><span class="text-muted">وضعیت پرداخت</span><span class="badge {{ $order->payment_status === 'paid' ? 'badge-success' : 'badge-warning' }}">{{ $order->payment_status_label }}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-muted">وضعیت پرداخت</span><span class="badge {{ $order->payment_status === 'paid' ? 'badge-success' : (in_array($order->payment_status, ['partially_refunded', 'refunded'], true) ? 'badge-info' : 'badge-warning') }}">{{ $order->payment_status_label }}</span></div>
                 <div class="flex justify-between gap-2"><span class="text-muted">مبلغ کل</span><span class="font-extrabold">{{ toman($order->total) }}</span></div>
                 @if($order->invoice)<div class="flex justify-between gap-2"><span class="text-muted">فاکتور</span><bdi dir="ltr">{{ $order->invoice->invoice_number }}</bdi></div>@endif
                 @if($order->paid_at)<div class="flex justify-between gap-2"><span class="text-muted">تاریخ پرداخت</span><span>{{ jalali($order->paid_at) }}</span></div>@endif

@@ -87,7 +87,9 @@ class TwoFactorAuthTest extends TestCase
         $this->actingAs($admin)->post(route('admin.security.disable'), ['password' => 'password', 'code' => '123456'])->assertSessionHasErrors('code');
         $this->assertTrue($admin->fresh()->two_factor_enabled);
 
-        $this->actingAs($admin)->post(route('admin.security.disable'), ['password' => 'password', 'code' => $code])->assertSessionHasNoErrors();
+        // Enrollment consumed the current timestep, so use the next code for disable.
+        $nextCode = $totp->currentCode($admin->fresh()->two_factor_secret, time() + 30);
+        $this->actingAs($admin)->post(route('admin.security.disable'), ['password' => 'password', 'code' => $nextCode])->assertSessionHasNoErrors();
         $admin->refresh();
         $this->assertFalse($admin->two_factor_enabled);
         $this->assertNull($admin->two_factor_secret);

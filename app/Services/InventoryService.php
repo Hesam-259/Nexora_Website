@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\InventoryMovement;
 use App\Models\InventoryReservation;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Support\Facades\DB;
@@ -197,6 +198,52 @@ class InventoryService
             ]);
 
             return ['before' => $before, 'after' => $after, 'delta' => $delta];
+        });
+    }
+
+    /**
+     * Restock a physical returned unit after an authorized inspection confirmation.
+     * Idempotent per reference (for example RETURN-{returnId}-ITEM-{itemId}): a repeated
+     * confirmation returns null and creates no second movement.
+     */
+    public function restockOrderItem(OrderItem $item, int $quantity, string $reference, ?int $userId = null, string $reason = 'بازگشت کالا'): ?InventoryMovement
+    {
+        if ($quantity < 1) {
+            throw new \RuntimeException('تعداد بازگشت به موجودی نامعتبر است.');
+        }
+
+        return DB::transaction(function () use ($item, $quantity, $reference, $userId, $reason) {
+            if (InventoryMovement::where('reference', $reference)->where('type', 'in')->exists()) {
+                return null;
+            }
+            $item = OrderItem::whereKey($item->id)->first();
+            $product = $item ? Product::withTrashed()->whereKey($item->product_id)->lockForUpdate()->first() : null;
+            if (! $item || ! $product) {
+                return null;
+            }
+            $variant = $item->variant_id ? ProductVariant::whereKey($item->variant_id)->lockForUpdate()->first() : null;
+            if (! $variant && ! $product->track_stock) {
+                return null;
+            }
+            $before = $variant ? (int) $variant->stock_quantity : (int) ($product->stock_quantity ?? 0);
+            $after = $before + $quantity;
+            if ($variant) {
+                $variant->update(['stock_quantity' => $after]);
+            } else {
+                $product->update(['stock_quantity' => $after, 'track_stock' => true]);
+            }
+
+            return InventoryMovement::create([
+                'product_id' => $product->id,
+                'variant_id' => $variant?->id,
+                'type' => 'in',
+                'quantity' => $quantity,
+                'stock_before' => $before,
+                'stock_after' => $after,
+                'reason' => $reason,
+                'reference' => $reference,
+                'user_id' => $userId,
+            ]);
         });
     }
 

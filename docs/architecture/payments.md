@@ -53,3 +53,14 @@ verify(Request $request, Order $order): array // ['verified' => bool, 'reference
 
 - SMS abstraction: `App\Services\Sms\SmsManager`, `SmsDriver` interface and `LogSmsDriver`. `SMS_ENABLED=false` means nothing is sent; the log adapter writes to the application log for development. Add a new driver (e.g. Kavenegar, SMS.ir) under `app/Services/Sms/` and register it in `SmsManager` before enabling.
 - Mail uses Laravel's mailer; with `MAIL_MAILER=log` messages are written to logs. Set SMTP values in `.env` to send real mail. In-app notifications (`user_notifications`) are always recorded regardless of mail/SMS configuration.
+
+
+## v0.2.2 payment and refund state rules
+
+- **Fulfillment vs payment:** partial refunds change only `payment_status=partially_refunded`; order `status` stays in its fulfillment flow, so remaining items can ship and valid return requests remain possible. A full refund sets `payment_status=refunded` and terminal `status=refunded`. Legacy orders with `status=partially_refunded` are normalized by migration while keeping their payment status.
+- **Idempotent initiation:** `ZarinpalGateway::initiate()` locks the order row, reuses an active unpaid attempt within `PAYMENT_GATEWAY_ATTEMPT_MINUTES` (default 15) and cancels expired attempts before creating a new pending payment.
+- **Locked verification:** `verify()` locks the order and pending payment, verifies authority/order/amount/currency, and rejects callbacks for unrelated orders or mismatched amounts.
+- **Duplicate successful charges:** a second verified payment for an already-paid order becomes terminal `status=duplicate_charge` with `settlement_error=duplicate_payment_for_paid_order`. It is not marked refunded unless the provider confirms a refund. A verified payment for a cancelled/not-payable order or with an amount mismatch becomes `manual_review`. Both remain visible in reconciliation and the admin dashboard.
+- **Admin resolution:** `POST /admin/orders/{order}/duplicate-payments/{payment}/resolve` (`admin.orders.duplicate.resolve`) either records a confirmed refund linked via `refunds.payment_id` (reference required, provider-unique) or dismisses the duplicate with a required `admin_resolution.note`. Dismissal does not create a refund.
+- **Refund reference namespace:** refund references are unique per `(provider, reference)` across all orders. Provider defaults to `manual`; legacy duplicate references are renamed with a `#dup-{id}` suffix in the migration to preserve history while enabling the unique index.
+- **Accounting definitions (dashboard):** gross paid = orders with `payment_status` in `paid, partially_refunded, refunded` (money actually received), completed refunds = sum of completed `refunds.amount`, net = gross − completed refunds, plus separate counts for partially refunded, fully refunded, pending, failed and duplicate-charge payments.

@@ -101,8 +101,19 @@ jobs:
             grep -E 'FAILED|Tests:|SQLSTATE|Failed asserting|Error:|Exception|⨯|✕|^[0-9]+\)' mysql.log | tail -n 12 | while IFS= read -r line; do echo "::error::$line"; done
             exit $status
           fi
-      - name: Production readiness check (non-blocking informational)
-        run: php artisan nexora:doctor || true
+      - name: Production readiness check (blocking critical errors)
+        if: matrix.db == 'sqlite'
+        env:
+          APP_ENV: production
+          APP_DEBUG: 'false'
+          APP_KEY: 'base64:1+xuS73qbVe2Xip7qVFsuq6pu9II4lw5KmCeyhN27zg='
+          APP_URL: https://example.com
+          SESSION_SECURE_COOKIE: 'true'
+          SESSION_ENCRYPT: 'true'
+          MAIL_MAILER: smtp
+          PAYMENT_ONLINE_ENABLED: 'false'
+          DB_CONNECTION: sqlite
+        run: php artisan nexora:doctor
 
   mariadb:
     name: MariaDB 10.11 migration and tests (PHP 8.3)

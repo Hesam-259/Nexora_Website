@@ -10,6 +10,11 @@ use Illuminate\Support\Str;
 
 class MediaService
 {
+    private const ACTIVE_CONTENT_MIMES = [
+        'image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/x-php', 'application/x-php',
+        'application/x-httpd-php', 'application/x-sh', 'application/javascript', 'text/javascript',
+    ];
+
     /**
      * Validate and store a public media file. Returns the Media model.
      * Throws \InvalidArgumentException on invalid files.
@@ -23,34 +28,35 @@ class MediaService
         $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: '');
         $mime = (string) $file->getMimeType();
 
-        if ($ext === 'svg' || $mime === 'image/svg+xml') {
-            throw new \InvalidArgumentException('بارگذاری فایل SVG مجاز نیست.');
-        }
-        if (! in_array($ext, $allowed, true)) {
-            throw new \InvalidArgumentException('فرمت فایل مجاز نیست.');
-        }
+        $this->assertAllowed($ext, $mime, $allowed, (int) $maxKb, (int) $file->getSize());
         if ($kind === 'image' && ! str_starts_with($mime, 'image/')) {
             throw new \InvalidArgumentException('فایل انتخاب‌شده تصویر معتبر نیست.');
-        }
-        if ($file->getSize() > $maxKb * 1024) {
-            throw new \InvalidArgumentException('حجم فایل بیش از حد مجاز است.');
         }
 
         $filename = Str::uuid()->toString().'.'.$ext;
         $dir = 'media/'.date('Y/m');
         $path = $file->storeAs($dir, $filename, 'public');
+        if (! $path) {
+            throw new \RuntimeException('ذخیره فایل ناموفق بود.');
+        }
 
-        return Media::create([
-            'user_id' => Auth::id(),
-            'disk' => 'public',
-            'path' => $path,
-            'filename' => $filename,
-            'original_name' => mb_substr($file->getClientOriginalName(), 0, 250),
-            'mime' => $mime,
-            'size' => $file->getSize(),
-            'alt' => $alt,
-            'title' => pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
-        ]);
+        try {
+            return Media::create([
+                'user_id' => Auth::id(),
+                'disk' => 'public',
+                'path' => $path,
+                'filename' => $filename,
+                'original_name' => mb_substr($file->getClientOriginalName(), 0, 250),
+                'mime' => $mime,
+                'size' => $file->getSize(),
+                'alt' => $alt,
+                'title' => pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+            ]);
+        } catch (\Throwable $e) {
+            // Never leave an orphan file when the database write fails.
+            Storage::disk('public')->delete($path);
+            throw $e;
+        }
     }
 
     /**
@@ -62,25 +68,13 @@ class MediaService
         $ext = strtolower($file->getClientOriginalExtension() ?: '');
         $mime = (string) $file->getMimeType();
 
-        if ($ext === 'svg' || $mime === 'image/svg+xml') {
-            throw new \InvalidArgumentException('فرمت فایل پیوست مجاز نیست.');
-        }
-        if (! in_array($ext, $config['attachment_mimes'], true)) {
-            throw new \InvalidArgumentException('فرمت فایل پیوست مجاز نیست.');
-        }
-        if ($file->getSize() > $config['max_attachment_kb'] * 1024) {
-            throw new \InvalidArgumentException('حجم پیوست بیش از حد مجاز است.');
-        }
-        $allowedMimes = ['application/pdf', 'application/zip', 'text/plain', 'text/csv', 'application/octet-stream', 'application/x-zip-compressed'];
-        if (! str_starts_with($mime, 'image/') && ! in_array($mime, $allowedMimes, true)) {
-            throw new \InvalidArgumentException('نوع فایل پیوست مجاز نیست.');
-        }
-        if (str_starts_with($mime, 'image/') && ! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
-            throw new \InvalidArgumentException('نوع تصویر پیوست مجاز نیست.');
-        }
+        $this->assertAllowed($ext, $mime, $config['attachment_mimes'], (int) $config['max_attachment_kb'], (int) $file->getSize());
 
         $filename = Str::uuid()->toString().'.'.$ext;
         $path = $file->storeAs('attachments/'.date('Y/m'), $filename, 'local');
+        if (! $path) {
+            throw new \RuntimeException('ذخیره پیوست ناموفق بود.');
+        }
 
         return [
             'path' => $path,
@@ -88,6 +82,26 @@ class MediaService
             'size' => $file->getSize(),
             'mime' => $mime,
         ];
+    }
+
+    /** Validate extension allowlist, detected MIME compatibility, active content and size. */
+    private function assertAllowed(string $ext, string $mime, array $allowedExtensions, int $maxKb, int $size): void
+    {
+        if ($ext === 'svg' || in_array($mime, self::ACTIVE_CONTENT_MIMES, true)) {
+            throw new \InvalidArgumentException('بارگذاری این نوع فایل مجاز نیست.');
+        }
+        if (! in_array($ext, $allowedExtensions, true)) {
+            throw new \InvalidArgumentException('فرمت فایل مجاز نیست.');
+        }
+        $mimeMap = (array) config('nexora.uploads.mime_map', []);
+        $expected = (array) ($mimeMap[$ext] ?? []);
+        if ($expected === [] || ! in_array($mime, $expected, true)) {
+            // Extension and real content type must agree (blocks MIME spoofing).
+            throw new \InvalidArgumentException('نوع واقعی فایل با پسوند آن هم‌خوانی ندارد.');
+        }
+        if ($size > $maxKb * 1024) {
+            throw new \InvalidArgumentException('حجم فایل بیش از حد مجاز است.');
+        }
     }
 
     public function delete(Media $media): void

@@ -35,12 +35,14 @@ class OrderController extends Controller
     public function storeReturn(Request $request, Order $order)
     {
         $this->authorize('return', $order);
-        if ($order->payment_status !== 'paid') {
-            return back()->with('error', 'برای سفارش پرداخت‌نشده امکان ثبت درخواست بازگشت وجود ندارد.');
+        if (! $order->canRequestReturn()) {
+            return back()->with('error', 'برای سفارش پرداخت‌نشده یا بازپرداخت‌شده امکان ثبت درخواست بازگشت وجود ندارد.');
         }
         $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:2000']], [], ['reason' => 'دلیل بازگشت']);
-        if ($order->returnRequests()->whereNotIn('status', ['rejected'])->exists()) {
-            return back()->with('error', 'برای این سفارش قبلاً درخواست بازگشت ثبت شده است.');
+        // An active return blocks a duplicate; completed/rejected returns do not block a new
+        // return for remaining items after a partial refund.
+        if ($order->returnRequests()->whereIn('status', ['requested', 'approved', 'received', 'refund_awaiting'])->exists()) {
+            return back()->with('error', 'برای این سفارش یک درخواست بازگشت فعال وجود دارد.');
         }
         $order->loadMissing('items.product');
         if ($order->items->contains(fn ($item) => $item->product && $item->product->is_returnable === false)) {

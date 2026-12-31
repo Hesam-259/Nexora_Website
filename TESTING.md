@@ -11,7 +11,7 @@ php artisan test
 - Environment: `phpunit.xml` sets `APP_ENV=testing`, `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`, array cache/session/mail. Feature tests use `RefreshDatabase` and `$this->seed()`.
 - No external services are needed: payments and SMS are disabled by default, mail uses `array`, files use `Storage::fake` where needed, Zarinpal HTTP calls use `Http::fake`.
 
-Last recorded local run (v0.2.1, 2026-12-31): **160 passed, 1173 assertions** on SQLite in-memory with PHP 8.2.28. `composer validate --strict` is valid, `composer audit` reports no advisories, `npm audit` reports 0 vulnerabilities and `npm run build` succeeds. Local Composer/Pint commands print valid output and then the static PHP 8.2 binary exits with signal 139/11 during shutdown (VM issue). Pint fixes were applied and `vendor/bin/pint --test` prints `PASS 214 files` before that shutdown exit; GitHub Actions CI remains the clean-exit gate.
+Last recorded local run (v0.2.2, 2026-12-31): **176 passed, 1415 assertions** on SQLite in-memory with PHP 8.2.28. `composer validate --strict` is valid, `composer audit` reports no advisories, `npm audit` reports 0 vulnerabilities and `npm run build` succeeds. Local Composer/Pint commands print valid output and then the static PHP 8.2 binary exits with signal 139/11 during shutdown (VM issue). Pint fixes were applied and `vendor/bin/pint --test` prints `PASS 214 files` before that shutdown exit; GitHub Actions CI remains the clean-exit gate.
 
 ## What is covered
 
@@ -51,7 +51,7 @@ Last recorded local run (v0.2.1, 2026-12-31): **160 passed, 1173 assertions** on
 | `php artisan migrate:fresh --seed --force` (disposable SQLite file) | success |
 | `php artisan migrate:rollback --step=1 --force` then `migrate --force` | success (new 2026_12_31 fingerprint/index migration) |
 | `php artisan route:list --json` | 248 routes |
-| `php artisan nexora:doctor` (sample production env) | exit 1 with expected configuration errors/warnings for the local sample env (empty key, http URL, insecure cookie, log mailer, no storage link, no shipping rate) |
+| `php artisan nexora:doctor` (production-like env) | exits 0 with only warnings (session encryption, log mailer, missing storage link, no flat shipping rate, disabled 2FA enforcement); exits non-zero on blocking errors (empty key, debug on, http URL, insecure cookie, wildcard proxies, missing payment merchant id) |
 | `php artisan nexora:expire` | exit 0 (0 settled/review/expired/cancelled) |
 | `php artisan nexora:backup` (SQLite) | success, archive mode `640`, verified contents; restored `database.sqlite` table counts users=0, products=5, pages=8, settings=23, migrations=14 |
 | `config:cache`, `route:cache`, `view:cache` | success; caches cleared (local sample `.env` has no SQLite file so cache store clear is skipped/expected) |

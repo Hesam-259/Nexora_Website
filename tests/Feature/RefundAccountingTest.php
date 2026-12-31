@@ -70,7 +70,8 @@ class RefundAccountingTest extends TestCase
 
         $this->assertSame(0, RefundItem::where('refund_id', $refund->id)->count());
         $this->assertSame('partially_refunded', $order->fresh()->payment_status);
-        $this->assertSame('partially_refunded', $order->fresh()->status);
+        // Partial financial refund keeps the fulfilment lifecycle (digital order = completed).
+        $this->assertSame('completed', $order->fresh()->status);
         $this->assertSame('active', $license->fresh()->status);
         $this->assertSame('verified', Payment::where('order_id', $order->id)->where('status', 'verified')->firstOrFail()->status);
     }

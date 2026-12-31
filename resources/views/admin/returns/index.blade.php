@@ -27,6 +27,7 @@
                             <div><label class="label text-xs mb-1">مبلغ بازپرداخت (تومان)</label><input type="number" name="refund_amount" min="0" value="{{ $ret->refund_amount }}" class="input input-sm" dir="ltr"></div>
                             <div><label class="label text-xs mb-1">شماره مرجع بازپرداخت</label><input name="refund_reference" class="input input-sm" dir="ltr" placeholder="برای وضعیت بازپرداخت الزامی"></div>
                             <div><label class="label text-xs mb-1">یادداشت مدیر</label><input name="admin_note" value="{{ $ret->admin_note }}" class="input input-sm"></div>
+                            <div class="sm:col-span-4"><label class="flex items-center gap-2 text-xs"><input type="checkbox" name="restock" value="1" class="checkbox"> کالای فیزیکی مرجوعی سالم است و پس از «دریافت‌شده» به موجودی اضافه شود</label></div>
                             <div class="sm:col-span-4"><button class="btn btn-primary btn-sm">ذخیره</button></div>
                         </div>
                     </form>

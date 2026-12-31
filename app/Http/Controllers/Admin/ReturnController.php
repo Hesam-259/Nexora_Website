@@ -36,6 +36,7 @@ class ReturnController extends Controller
             'items.*.selected' => ['nullable'],
             'items.*.quantity' => ['nullable', 'integer', 'min:0'],
             'items.*.amount' => ['nullable', 'integer', 'min:0'],
+            'restock' => ['nullable', 'boolean'],
         ], [], ['status' => 'وضعیت', 'refund_reference' => 'شماره مرجع بازپرداخت']);
         $items = [];
         foreach ($data['items'] ?? [] as $row) {
@@ -51,7 +52,7 @@ class ReturnController extends Controller
             $items[] = $entry;
         }
         try {
-            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $items);
+            $refunds->updateReturnStatus($return, $data['status'], $data['admin_note'] ?? null, auth()->id(), $data['refund_amount'] ?? null, $data['refund_reference'] ?? null, $items, $request->boolean('restock'));
         } catch (\RuntimeException|\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }

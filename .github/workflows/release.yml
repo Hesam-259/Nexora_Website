@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (for example v0.2.1)'
+        description: 'Release version (for example v0.2.2)'
         required: true
-        default: 'v0.2.1'
+        default: 'v0.2.2'
       prerelease:
         description: 'Mark as prerelease'
         required: true
@@ -66,7 +66,7 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           STAGE="stage/nexora"
           rm -rf stage && mkdir -p "$STAGE"
-          cp -a app bootstrap config database public resources routes storage artisan composer.json composer.lock package.json package-lock.json vite.config.js .env.example "$STAGE/"
+          cp -a app bootstrap config database public resources routes storage artisan composer.json composer.lock package.json package-lock.json vite.config.js .env.example .env.production.example "$STAGE/"
           cp -a vendor "$STAGE/vendor"
           cp -a README.md DEPLOYMENT.md BACKUP-RESTORE.md SECURITY.md RELEASE.md CHANGELOG.md TESTING.md AUDIT-REPORT.md "$STAGE/"
           if [ -d docs ]; then cp -a docs "$STAGE/docs"; fi

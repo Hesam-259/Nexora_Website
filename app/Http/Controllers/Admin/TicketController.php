@@ -11,6 +11,7 @@ use App\Services\AuditLogger;
 use App\Services\MediaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class TicketController extends Controller
 {
@@ -39,7 +40,7 @@ class TicketController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('tickets.view'), 403);
         $ticket->load(['messages.user', 'user', 'category', 'product', 'assignee']);
-        $staff = User::whereHas('roles')->orderBy('name')->get(['id', 'name']);
+        $staff = User::eligibleStaff()->orderBy('name')->get(['id', 'name']);
         $categories = TicketCategory::orderBy('sort_order')->get();
 
         return view('admin.tickets.show', compact('ticket', 'staff', 'categories') + ['title' => 'تیکت '.$ticket->ticket_number]);
@@ -95,12 +96,16 @@ class TicketController extends Controller
     public function update(Request $request, Ticket $ticket)
     {
         abort_unless(auth()->user()->hasPermission('tickets.manage'), 403);
+        $eligibleStaffIds = User::eligibleStaff()->pluck('id')->map(fn ($id) => (string) $id)->all();
         $data = $request->validate([
             'status' => ['required', 'in:'.implode(',', array_keys(config('nexora.ticket_statuses')))],
             'priority' => ['required', 'in:'.implode(',', array_keys(config('nexora.ticket_priorities')))],
-            'assigned_to' => ['nullable', 'exists:users,id'],
+            'assigned_to' => ['nullable', Rule::in($eligibleStaffIds)],
             'category_id' => ['nullable', 'exists:ticket_categories,id'],
-        ], [], ['status' => 'وضعیت', 'priority' => 'اولویت']);
+        ], [], ['status' => 'وضعیت', 'priority' => 'اولویت', 'assigned_to' => 'کارشناس']);
+        if ($request->filled('assigned_to')) {
+            $data['assigned_to'] = (int) $data['assigned_to'];
+        }
         $ticket->update($data);
         AuditLogger::log('ticket.update', 'ویرایش تیکت '.$ticket->ticket_number, $ticket);
 

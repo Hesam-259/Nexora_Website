@@ -55,3 +55,11 @@ All require `Authorization: Bearer <token>` and return JSON. `activate` returns 
 - Offline license files or signed activation tokens; activation is online through the API or admin/customer panels.
 - Automatic expiry job: expired licenses are evaluated dynamically (`isValid()` / `validate()`); a scheduled status flip to `expired` is not present (the UI and API treat past-expiry licenses as invalid regardless of the stored status).
 - Device fingerprinting beyond the client-supplied `device_id`.
+
+
+## v0.2.2 subscription/license state and release channels
+
+- Subscription synchronization: `pending` suspends the linked license; `cancelled` revokes it; `expired` expires it; `active` with `ends_at` in the past expires it. Reactivating an expired subscription requires extending `ends_at` into the future. Renewal extends from the existing future `ends_at` (or now when expired) and is idempotent through a hidden `renewal_key` stored in `subscriptions.last_renewal_key`; cancelled/revoked subscriptions cannot be renewed.
+- License validation no longer returns the plaintext license key; clients already possess the key they sent. Product, expiry, revocation and activation-limit checks remain enforced.
+- Downloadable releases must be published (`published_at` null or past), non-deprecated, have a non-empty safe path and an existing file on the private disk. `latest-version` accepts `channel=stable|beta` (default `stable`) and returns only versions of that channel; `is_latest` is scoped per product+channel in admin so beta releases cannot overwrite stable.
+- MVP download entitlement requires a digital product type (`software`, `digital`, `hybrid`, `bundle`); hybrid/bundle paid items follow the paid-item + license rule. Free physical products never receive software downloads.

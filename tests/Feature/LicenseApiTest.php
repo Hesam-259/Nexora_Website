@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ApiToken;
 use App\Models\License;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class LicenseApiTest extends TestCase
@@ -106,6 +107,8 @@ class LicenseApiTest extends TestCase
 
     public function test_latest_version_endpoint_requires_valid_license_for_product(): void
     {
+        Storage::fake('local');
+        Storage::disk('local')->put('releases/demo.zip', 'zip-binary-content');
         $product = $this->makeProduct(['slug' => 'versioned-product']);
         $license = $this->makeLicense(['product_id' => $product->id]);
         $otherLicense = $this->makeLicense();

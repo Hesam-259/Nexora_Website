@@ -230,6 +230,17 @@ class InventoryAndRefundTest extends TestCase
         $this->actingAs($customer)->post(route('dashboard.orders.return', $order), ['reason' => 'مشکل در نصب و عدم نیاز به محصول'])->assertRedirect();
         $return = $order->returnRequests()->firstOrFail();
 
+        // Direct requested -> refunded is not allowed; the return must pass its review states.
+        $this->actingAs($admin)->put(route('admin.returns.update', $return), [
+            'status' => 'refunded', 'refund_amount' => 400000, 'refund_reference' => 'BANK-REFUND-1',
+        ])->assertSessionHas('error');
+        $this->assertSame('paid', $order->fresh()->payment_status);
+        $this->assertSame(0, Refund::count());
+
+        foreach (['approved', 'received', 'refund_awaiting'] as $next) {
+            $this->actingAs($admin)->put(route('admin.returns.update', $return), ['status' => $next])->assertSessionHasNoErrors();
+        }
+
         // Status-only refund without evidence is rejected.
         $this->actingAs($admin)->put(route('admin.returns.update', $return), ['status' => 'refunded', 'refund_amount' => 400000])->assertSessionHasErrors('refund_reference');
         $this->assertSame('paid', $order->fresh()->payment_status);

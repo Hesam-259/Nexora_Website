@@ -54,3 +54,12 @@
 - Refunds are recorded internally in `refunds`/`refund_items` with item-level entitlement revocation; no automatic gateway refund API call is implemented (staff refund through the gateway/panel and record the reference).
 - Tax/VAT is not modelled.
 - Order status transitions go through `OrderService::transition()`; shipments require a paid/processing-compatible order and cannot be added to unpaid orders. Inventory reservation commit/release and checkout idempotency fingerprints are enforced transactionally.
+
+
+## v0.2.2 return lifecycle and restocking
+
+- Return status graph: `requested → approved|rejected`, `approved → received|rejected`, `received → refund_awaiting|refunded`, `refund_awaiting → refunded`. `rejected` and `refunded` are terminal; repeated refund completion is rejected with a row lock on the return request.
+- Direct `requested → refunded` (or skipping `received`) is refused; staff must process review states first. A refund requires a positive amount and a provider-unique reference.
+- Restocking happens only on transition to `received` when the admin explicitly confirms `restock` (checkbox in order/return views). Only shipped physical/hybrid/bundle items are restocked. The inventory movement reference is `RETURN-{returnId}-ITEM-{itemId}`, so retries cannot duplicate stock; `return_requests.restocked_at` records successful restocking.
+- Partial returns accept item quantities; omitted items are not restocked when an item list is given.
+- Download/download-center entitlement is digital-type-first (`software`, `digital`, `hybrid`, `bundle`): free physical products do not gain software download access. Paid item download access still requires a valid non-revoked, non-expired license where applicable, and release files must be present, non-future, non-deprecated and on the private disk.

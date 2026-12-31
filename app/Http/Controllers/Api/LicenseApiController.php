@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Services\LicenseService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class LicenseApiController extends Controller
 {
@@ -49,7 +50,10 @@ class LicenseApiController extends Controller
 
     public function latestVersion(Request $request, string $slug)
     {
-        $data = $request->validate(['license_key' => ['required', 'string', 'max:100']]);
+        $data = $request->validate([
+            'license_key' => ['required', 'string', 'max:100'],
+            'channel' => ['nullable', 'in:stable,beta'],
+        ]);
         $product = Product::published()->where('slug', $slug)->first();
         if (! $product) {
             return response()->json(['ok' => false, 'message' => 'Product not found.'], 404);
@@ -58,7 +62,22 @@ class LicenseApiController extends Controller
         if (! $check['valid']) {
             return response()->json(['ok' => false, 'message' => $check['message'] ?? 'Invalid license.'], 403);
         }
-        $version = $product->versions()->where('is_deprecated', false)->orderByDesc('is_latest')->orderByDesc('released_at')->first();
+
+        $channel = $data['channel'] ?? 'stable';
+        $disk = Storage::disk(config('nexora.releases.disk', 'local'));
+        $version = $product->versions()
+            ->available()
+            ->forChannel($channel)
+            ->orderByDesc('is_latest')
+            ->orderByDesc('released_at')
+            ->orderByDesc('id')
+            ->get()
+            ->first(function ($v) use ($disk) {
+                $path = (string) $v->file_path;
+
+                return $path !== '' && ! str_contains($path, '..') && ! str_starts_with($path, '/') && ! str_contains($path, "\0")
+                    && $disk->exists($path);
+            });
         if (! $version) {
             return response()->json(['ok' => false, 'message' => 'No release is available.'], 404);
         }

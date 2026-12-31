@@ -30,7 +30,6 @@ class OrderService
         'completed' => ['refund_requested'],
         'refund_requested' => ['completed', 'delivered'],
         'cancelled' => [],
-        'partially_refunded' => [],
         'refunded' => [],
     ];
 
@@ -401,7 +400,7 @@ class OrderService
                 $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 $payment = Payment::whereKey($paymentId)->where('order_id', $order->id)->lockForUpdate()->firstOrFail();
 
-                if (! in_array($payment->status, ['verified_pending_settlement', 'verified', 'refunded'], true)) {
+                if (! in_array($payment->status, ['verified_pending_settlement', 'verified', 'refunded', 'duplicate_charge', 'manual_review'], true)) {
                     throw new \RuntimeException('شواهد تأیید پرداخت برای این تراکنش معتبر نیست.');
                 }
 
@@ -413,14 +412,24 @@ class OrderService
                     if ($payment->status === 'refunded') {
                         return;
                     }
-                    $payment->update(['settlement_error' => 'duplicate_payment_for_paid_order']);
-                    $reviewMessage = 'این سفارش قبلاً پرداخت شده است؛ پرداخت جدید برای بررسی دستی ثبت شد.';
+                    if (in_array($payment->status, ['duplicate_charge', 'manual_review'], true)) {
+                        $reviewMessage = 'این پرداخت قبلاً برای بررسی دستی ثبت شده است؛ وضعیت آن را از صفحه سفارش بررسی کنید.';
+
+                        return;
+                    }
+                    // Additional successful charge for an order that is already settled:
+                    // keep it in a terminal manual-review state so reconciliation stops retrying it.
+                    $payment->update([
+                        'status' => 'duplicate_charge',
+                        'settlement_error' => 'duplicate_payment_for_paid_order',
+                    ]);
+                    $reviewMessage = 'این سفارش قبلاً پرداخت شده است؛ پرداخت اضافی برای بررسی و بازپرداخت دستی ثبت شد.';
 
                     return;
                 }
 
                 if ((int) $payment->amount !== (int) $order->total) {
-                    $payment->update(['settlement_error' => 'payment_amount_mismatch']);
+                    $payment->update(['status' => 'manual_review', 'settlement_error' => 'payment_amount_mismatch']);
                     $reviewMessage = 'مبلغ پرداخت با مبلغ سفارش هم‌خوانی ندارد.';
 
                     return;
@@ -428,13 +437,13 @@ class OrderService
 
                 if ($order->status === 'cancelled') {
                     // A verified payment for a cancelled order must not silently mark it paid.
-                    $payment->update(['settlement_error' => 'order_cancelled_before_callback']);
+                    $payment->update(['status' => 'manual_review', 'settlement_error' => 'order_cancelled_before_callback']);
                     $reviewMessage = 'سفارش لغو شده است؛ پرداخت تأییدشده برای بررسی و بازپرداخت دستی ثبت شد.';
 
                     return;
                 }
                 if (! in_array($order->status, ['pending_confirmation', 'pending_payment'], true)) {
-                    $payment->update(['settlement_error' => 'order_not_payable']);
+                    $payment->update(['status' => 'manual_review', 'settlement_error' => 'order_not_payable']);
                     $reviewMessage = 'این سفارش در وضعیت قابل پرداخت نیست؛ پرداخت برای بررسی دستی ثبت شد.';
 
                     return;
